@@ -111,7 +111,12 @@ export function findBoxTitles<T extends BoxTitleIdentity>(
           // A box border sometimes adds a final stroke to an otherwise legible word.
           const token =
             line.length === key.length + 1 && /[ijl]$/.test(line) ? line.slice(0, -1) : line;
-          return titleDistance(key, token) <= 1;
+          const distance = titleDistance(key, token);
+          // Two OCR errors only for long distinctive full words with both anchors intact.
+          return (
+            distance <= 1 ||
+            (key.length >= 10 && distance === 2 && key.slice(-3) === token.slice(-3))
+          );
         }
         if (key.length < 12 || words.length < 2) return false;
         const tokens = key.split(" ");

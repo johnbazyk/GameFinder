@@ -139,6 +139,71 @@ try {
         });
         photo.width = photo.height = 0;
       }
+      // Compare adaptive modes on identical authored synthetic images.
+      for (const kind of [
+        "single-fast",
+        "single-rotated",
+        "single-edition",
+        "single-expansion",
+        "standard-shelf",
+        "standard-mixed",
+      ]) {
+        const original = document.createElement("canvas");
+        original.width = 1200;
+        original.height = 900;
+        const ctx = original.getContext("2d");
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, 1200, 900);
+        ctx.fillStyle = "#000";
+        ctx.font = "bold 80px Arial";
+        if (kind === "single-fast" || kind === "single-rotated") {
+          ctx.fillText("CARCASSONNE", 65, 180);
+        } else if (kind === "single-edition") {
+          ctx.fillText("CODENAMES", 65, 180);
+          ctx.font = "bold 45px Arial";
+          ctx.fillText("PICTURES", 65, 270);
+        } else if (kind === "single-expansion") {
+          ctx.fillText("CARCASSONNE", 65, 180);
+          ctx.font = "bold 45px Arial";
+          ctx.fillText("INNS AND CATHEDRALS EXPANSION", 65, 270);
+        } else if (kind === "standard-shelf") {
+          ctx.font = "bold 48px Arial";
+          ["CARCASSONNE", "TICKET TO RIDE", "CODENAMES", "SPLENDOR", "WINGSPAN"].forEach(
+            (title, i) => ctx.fillText(title, 150, 110 + i * 155),
+          );
+        } else {
+          ctx.fillText("CATAN", 40, 120);
+          ctx.translate(1050, 170);
+          ctx.rotate(Math.PI / 2);
+          ctx.fillText("WINGSPAN", 0, 0);
+        }
+        const photo = kind === "single-rotated" ? rotateScanPhoto(original, 1) : original;
+        const modes = kind.startsWith("single") ? ["single", "deep"] : ["standard", "deep"];
+        for (const depth of modes) {
+          let passes = 0;
+          const stages = [];
+          const start = performance.now();
+          const found = await reader.read(
+            photo,
+            undefined,
+            (stage) => {
+              passes++;
+              stages.push(stage);
+            },
+            undefined,
+            depth,
+          );
+          outcomes.push({
+            kind,
+            depth,
+            names: found.map((h) => h.name).sort(),
+            passes,
+            stages: [...new Set(stages)],
+            ms: Math.round(performance.now() - start),
+          });
+        }
+        photo.width = photo.height = original.width = original.height = 0;
+      }
     } finally {
       reader.close();
     }
@@ -156,8 +221,25 @@ try {
         "colored-spines": ["Carcassonne", "Splendor"],
         edition: ["Codenames: Pictures"],
         "wingspan-expansion": [],
+        "single-fast": ["Carcassonne"],
+        "single-rotated": ["Carcassonne"],
+        "single-edition": ["Codenames: Pictures"],
+        "single-expansion": [],
+        "standard-shelf": ["Carcassonne", "Codenames", "Splendor", "Ticket to Ride", "Wingspan"],
+        "standard-mixed": ["Catan", "Wingspan"],
       }[item.kind];
-      assert.deepEqual(item.names, expected, item.kind);
+      assert.deepEqual(item.names, expected, item.kind + " " + (item.depth ?? ""));
+      if (item.depth === "single" && ["single-fast", "single-rotated"].includes(item.kind)) {
+        assert.ok(
+          item.stages.some((s) => s.startsWith("Edition context")),
+          item.kind + " missing context check",
+        );
+        assert.ok(item.passes <= 12, item.kind + " excessive passes");
+      }
+      if (item.depth === "single" && item.kind === "single-expansion")
+        assert.ok(!item.names.length);
+      if (item.depth === "standard")
+        assert.ok(item.stages.some((s) => s.startsWith("Shelf spines")));
       continue;
     }
     assert.deepEqual(item.names, ["Catan", "Wingspan"]);

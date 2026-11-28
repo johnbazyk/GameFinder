@@ -155,3 +155,44 @@ export function fullScanView(photo: HTMLCanvasElement, maxEdge = 1800) {
   ctx.drawImage(photo, 0, 0, copy.width, copy.height);
   return copy;
 }
+
+/** A title-focused crop retains more source pixels than a reduced full-box image. */
+export function* focusedTitleRegions(photo: HTMLCanvasElement) {
+  const h = Math.max(1, Math.round(photo.height * 0.46));
+  const scale = Math.min(1.5, 1600 / Math.max(photo.width, h));
+  for (const y of [0, Math.round((photo.height - h) / 2), photo.height - h]) {
+    const crop = document.createElement("canvas");
+    crop.width = Math.max(1, Math.round(photo.width * scale));
+    crop.height = Math.max(1, Math.round(h * scale));
+    try {
+      const ctx = crop.getContext("2d");
+      if (!ctx) throw new Error("Photo unavailable");
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(photo, 0, y, photo.width, h, 0, 0, crop.width, crop.height);
+      yield crop;
+    } finally {
+      crop.width = crop.height = 0;
+    }
+  }
+}
+
+/** Four overlapping strips preserve whole spines instead of splitting titles at grid boundaries. */
+export function* spineRegions(photo: HTMLCanvasElement) {
+  const h = Math.max(1, Math.round(photo.height * 0.34));
+  const scale = Math.min(1.5, 1800 / Math.max(photo.width, h));
+  for (let i = 0; i < 4; i++) {
+    const y = Math.round((i * (photo.height - h)) / 3);
+    const crop = document.createElement("canvas");
+    crop.width = Math.max(1, Math.round(photo.width * scale));
+    crop.height = Math.max(1, Math.round(h * scale));
+    try {
+      const ctx = crop.getContext("2d");
+      if (!ctx) throw new Error("Photo unavailable");
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(photo, 0, y, photo.width, h, 0, 0, crop.width, crop.height);
+      yield crop;
+    } finally {
+      crop.width = crop.height = 0;
+    }
+  }
+}

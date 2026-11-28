@@ -130,3 +130,45 @@ test("full image OCR view bounds dimensions while retaining the original", async
     else globalThis.document = previous;
   }
 });
+
+test("long title tolerance requires both anchors and never accepts truncated partial names", () => {
+  assert.deepEqual(names("CARCAZZONNE"), ["Carcassonne"]);
+  assert.deepEqual(names("CARCAZZON"), []);
+  assert.deepEqual(names("CARCA"), []);
+  assert.deepEqual(names("SPLEN"), []);
+});
+test("focused title and spine regions cover the entire image with overlap and release crops", async () => {
+  const { focusedTitleRegions, spineRegions } =
+    await server.ssrLoadModule("/src/lib/scan-photo.ts");
+  const previous = globalThis.document;
+  const photo = { width: 3600, height: 2400 };
+  const draws = [];
+  try {
+    globalThis.document = {
+      createElement: () => ({ getContext: () => ({ drawImage: (...args) => draws.push(args) }) }),
+    };
+    for (const [generator, count] of [
+      [focusedTitleRegions, 3],
+      [spineRegions, 4],
+    ]) {
+      draws.length = 0;
+      const crops = [];
+      for (const crop of generator(photo)) {
+        assert.ok(crop.width <= 1800);
+        assert.ok(crop.height > 0);
+        crops.push(crop);
+      }
+      assert.equal(draws.length, count);
+      assert.equal(draws[0][2], 0);
+      assert.equal(draws.at(-1)[2] + draws.at(-1)[4], photo.height);
+      for (let i = 1; i < draws.length; i++)
+        assert.ok(draws[i][2] < draws[i - 1][2] + draws[i - 1][4]);
+      assert.ok(draws.every((d) => d[3] === photo.width));
+      assert.ok(crops.every((c) => c.width === 0 && c.height === 0));
+    }
+    assert.equal(photo.width, 3600);
+  } finally {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  }
+});

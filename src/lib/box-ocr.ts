@@ -2,6 +2,8 @@ import { createWorker, OEM, PSM } from "tesseract.js";
 import {
   diagonalScanPhoto,
   fullScanView,
+  focusedTitleRegions,
+  spineRegions,
   enhancedScanPhoto,
   rotateScanPhoto,
   scanTitleBand,
@@ -12,6 +14,7 @@ import { boxTitleKey, conflictingBaseTitles, findBoxTitles } from "./box-titles"
 import type { ScanHit } from "./scan";
 import { abortableRecognition } from "./scan-lifecycle";
 
+export type ScanDepth = "standard" | "single" | "deep";
 export async function createBoxReader(signal: AbortSignal) {
   const base = new URL(import.meta.env.BASE_URL + "scan-ocr/", location.origin);
   const worker = await createWorker("eng", OEM.LSTM_ONLY, {
@@ -40,6 +43,7 @@ export async function createBoxReader(signal: AbortSignal) {
     close();
     throw error;
   }
+  let currentSegmentation = PSM.SPARSE_TEXT;
   return {
     close,
     async read(
@@ -47,9 +51,11 @@ export async function createBoxReader(signal: AbortSignal) {
       onHit?: (hit: ScanHit) => void,
       onPass?: (stage: string, text: string, titles: string[]) => void,
       onConflict?: (id: string) => void,
+      depth: ScanDepth = "deep",
     ): Promise<ScanHit[]> {
       const hits = new Map<string, ScanHit>();
       const blocked = new Set<string>();
+      const exactViews = new Map<string, Set<string>>();
       function* temporary(canvas: HTMLCanvasElement) {
         try {
           yield canvas;
@@ -102,10 +108,21 @@ export async function createBoxReader(signal: AbortSignal) {
           }
         }
       }
-      async function recognize(view: HTMLCanvasElement, deskew = false) {
+      async function recognize(
+        view: HTMLCanvasElement,
+        deskew = false,
+        segmentation: PSM = PSM.SPARSE_TEXT,
+      ) {
         signal.throwIfAborted();
         // A terminated OCR worker may leave its outstanding job promise unsettled.
         // Race abort explicitly so temporary canvases unwind via their finally blocks.
+        if (currentSegmentation !== segmentation) {
+          await abortableRecognition(
+            worker.setParameters({ tessedit_pageseg_mode: segmentation }),
+            signal,
+          );
+          currentSegmentation = segmentation;
+        }
         const result = await abortableRecognition(
           worker.recognize(view, { rotateAuto: deskew }),
           signal,
@@ -128,6 +145,12 @@ export async function createBoxReader(signal: AbortSignal) {
           games.map((game) => game.name),
         );
         for (const game of games) {
+          const lines = result.data.text.split(/\n/).map(boxTitleKey);
+          if (lines.includes(boxTitleKey(game.name))) {
+            const views = exactViews.get(game.bggId) ?? new Set<string>();
+            views.add(stage + ":" + readingTurn);
+            exactViews.set(game.bggId, views);
+          }
           const ids = directionHits.get(readingTurn) ?? new Set<string>();
           ids.add(game.bggId);
           directionHits.set(readingTurn, ids);
@@ -138,19 +161,81 @@ export async function createBoxReader(signal: AbortSignal) {
           }
         }
       }
-      // Read every orientation before spending time on secondary crops.
+      // Always examine all four orientations before considering a shortcut.
       for (const view of fullViews()) await recognize(view);
-      for (const view of contrastViews(["compactRed"])) await recognize(view);
-      for (const view of titleViews()) await recognize(view);
+      const turns = () => {
+        const ranked = [...directionHits]
+          .sort((a, b) => b[1].size - a[1].size)
+          .map(([turn]) => turn);
+        return [...new Set([...ranked, 0, 1, -1, 2] as (0 | 1 | -1 | 2)[])];
+      };
+      const verifiedSingle = () =>
+        hits.size === 1 &&
+        blocked.size === 0 &&
+        [...hits.keys()].every((id) => {
+          const game = GAMES.find((g) => g.bggId === id);
+          if (!game) return false;
+          const key = boxTitleKey(game.name);
+          // Known families need the full expansion/edition review, even in single-box mode.
+          return (
+            key.length >= 7 &&
+            !game.expansions?.length &&
+            !GAMES.some((g) => g.bggId !== id && boxTitleKey(g.name).startsWith(key + " ")) &&
+            (exactViews.get(id)?.size ?? 0) >= 2
+          );
+        });
+      if (depth === "single") {
+        stage = "Focused title";
+        for (const turn of turns()) {
+          readingTurn = turn;
+          const upright = turn === 0 ? photo : rotateScanPhoto(photo, turn);
+          try {
+            for (const crop of focusedTitleRegions(upright))
+              await recognize(crop, false, PSM.SINGLE_BLOCK);
+          } finally {
+            if (upright !== photo) upright.width = upright.height = 0;
+          }
+          if (verifiedSingle()) {
+            // Check full image again as a coherent text block before shortening the scan.
+            stage = "Edition context";
+            const upright = turn === 0 ? photo : rotateScanPhoto(photo, turn);
+            try {
+              const view = fullScanView(upright);
+              try {
+                await recognize(view, false, PSM.SINGLE_BLOCK);
+              } finally {
+                if (view !== upright) view.width = view.height = 0;
+              }
+            } finally {
+              if (upright !== photo) upright.width = upright.height = 0;
+            }
+            if (verifiedSingle()) return [...hits.values()];
+            stage = "Focused title";
+          }
+        }
+      }
+      if (depth === "deep") {
+        for (const view of contrastViews(["compactRed"])) await recognize(view);
+        for (const view of titleViews()) await recognize(view);
+      }
+      if (depth !== "single") {
+        // Whole-width strips preserve long spines that grid crops can cut in half.
+        stage = "Shelf spines";
+        for (const turn of turns().slice(0, 2)) {
+          readingTurn = turn;
+          const upright = turn === 0 ? photo : rotateScanPhoto(photo, turn);
+          try {
+            for (const crop of spineRegions(upright)) await recognize(crop, false, PSM.SPARSE_TEXT);
+          } finally {
+            if (upright !== photo) upright.width = upright.height = 0;
+          }
+        }
+      }
       {
         // Limit extra mobile OCR work to the two orientations with the most catalog evidence.
         stage = "Shelf region";
-        const directions = [...directionHits].sort((a, b) => b[1].size - a[1].size).slice(0, 2);
-        for (const turn of [0, 1] as const) {
-          if (directions.length < 2 && !directions.some(([seen]) => seen === turn))
-            directions.push([turn, new Set<string>()]);
-        }
-        for (const [turn] of directions) {
+        const directions = turns().slice(0, 2);
+        for (const turn of directions) {
           readingTurn = turn;
           const upright = turn === 0 ? photo : rotateScanPhoto(photo, turn);
           try {
@@ -175,8 +260,11 @@ export async function createBoxReader(signal: AbortSignal) {
           diagonal.width = diagonal.height = 0;
         }
       }
-      for (const view of contrastViews(["redInk", "red", "detail", "warm", "green"]))
-        await recognize(view);
+      const modes =
+        depth === "deep" || depth === "single" || hits.size === 0
+          ? (["redInk", "red", "detail", "warm", "green"] as const)
+          : (["detail", "redInk"] as const);
+      for (const view of contrastViews(modes)) await recognize(view);
       return [...hits.values()];
     },
   };

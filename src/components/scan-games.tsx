@@ -9,7 +9,7 @@ import { readLocalBarcodes, printedGtins, barcodeHits } from "@/lib/scan-barcode
 import { GAMES, CATALOG_EXTERNAL_ID_CONFLICTS } from "@/lib/catalog";
 import { mergeScanRows, type ScanRow } from "@/lib/scan-review";
 import { boxTitleKey } from "@/lib/box-titles";
-import type { createBoxReader } from "@/lib/box-ocr";
+import type { createBoxReader, ScanDepth } from "@/lib/box-ocr";
 import { useAppStore } from "@/lib/store";
 import { FREE_VAULT_LIMIT } from "@/lib/types";
 import { Button } from "./ui/button";
@@ -24,6 +24,7 @@ export function ScanGames({ open, onClose }: { open: boolean; onClose: () => voi
   const gallery = useRef<HTMLInputElement>(null);
   const request = useRef<AbortController | null>(null);
   const stopLocal = useRef<(() => void) | null>(null);
+  const [depth, setDepth] = useState<ScanDepth>("standard");
   const [rows, setRows] = useState<ScanRow[]>([]);
   const [progress, setProgress] = useState("");
   const [message, setMessage] = useState("");
@@ -65,6 +66,7 @@ export function ScanGames({ open, onClose }: { open: boolean; onClose: () => voi
     setReport("");
     setRows([]);
     setManual(false);
+    setDepth("standard");
     onClose();
   }
 
@@ -180,6 +182,7 @@ export function ScanGames({ open, onClose }: { open: boolean; onClose: () => voi
               (id) => {
                 if (!stopped && !signal.aborted) conflicts.add(id);
               },
+              depth,
             );
             phoneStatus = "Completed";
             return true;
@@ -266,7 +269,7 @@ export function ScanGames({ open, onClose }: { open: boolean; onClose: () => voi
             : "",
           empty ? `No titles recognized in ${empty} photo${empty === 1 ? "" : "s"}.` : "",
           empty
-            ? "Try a closer, glare-free photo of the title or spine, or search for a missing title."
+            ? "Try a closer, glare-free title photo using Difficult photo, or search for a missing title."
             : "",
         ]
           .filter(Boolean)
@@ -389,6 +392,38 @@ export function ScanGames({ open, onClose }: { open: boolean; onClose: () => voi
                   </span>
                 </label>
               )}
+              <fieldset className="space-y-1">
+                <legend className="text-xs font-semibold">Photo type</legend>
+                <div className="grid grid-cols-3 gap-1">
+                  {(
+                    [
+                      ["standard", "Shelf / mixed"],
+                      ["single", "One box"],
+                      ["deep", "Difficult photo"],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={depth === value}
+                      className={
+                        "min-h-11 rounded-lg px-1 text-xs font-semibold " +
+                        (depth === value ? "bg-fox text-white" : "bg-muted text-foreground")
+                      }
+                      onClick={() => setDepth(value)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {depth === "single"
+                    ? "For a photo containing only one game."
+                    : depth === "deep"
+                      ? "More reading passes for difficult lettering; may take longer."
+                      : "Reads multiple titles without stopping after the first match."}
+                </p>
+              </fieldset>
               <div className="flex gap-2">
                 <Button
                   variant="secondary"
