@@ -45,9 +45,12 @@ export function resolveScanEvidence(
       bggId: game?.bggId ?? null,
       name: game?.name ?? name,
       confidence: game ? "review" : "unknown",
-      possibleExpansion: hit.possibleExpansion,
+      possibleExpansion: hit.possibleExpansion || expansionTitles.has(title),
       sources: [source],
     });
   }
-  return [...results.values()];
+  const resolvedTitles = new Set(
+    [...results.values()].filter((r) => r.bggId).map((r) => boxTitleKey(r.name)),
+  );
+  return [...results.values()].filter((r) => r.bggId || !resolvedTitles.has(boxTitleKey(r.name)));
 }

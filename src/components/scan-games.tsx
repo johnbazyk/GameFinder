@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { openScanPhoto, remoteScanImage } from "@/lib/scan-photo";
 import { identifyShelf, remoteScanAvailable, type ScanHit } from "@/lib/scan";
 import { resolveScanEvidence } from "@/lib/scan-evidence";
-import { readLocalBarcodes } from "@/lib/scan-barcode";
+import { readLocalBarcodes, printedGtins, barcodeHits } from "@/lib/scan-barcode";
 import { GAMES, CATALOG_EXTERNAL_ID_CONFLICTS } from "@/lib/catalog";
 import { mergeScanRows, type ScanRow } from "@/lib/scan-review";
 import { boxTitleKey } from "@/lib/box-titles";
@@ -50,7 +50,9 @@ export function ScanGames({ open, onClose }: { open: boolean; onClose: () => voi
   const ready = useAppStore((s) => s.entitlementReady);
   const premium = useAppStore((s) => s.isPremium);
   const available = premium ? Infinity : Math.max(0, FREE_VAULT_LIMIT - owned.length);
-  const selected = rows.filter((row) => row.selected && !(row.bggId && owned.includes(row.bggId)));
+  const selected = rows.filter(
+    (row) => row.selected && !row.possibleExpansion && !(row.bggId && owned.includes(row.bggId)),
+  );
   useEffect(() => () => request.current?.abort(), []);
 
   if (!open) return null;
@@ -76,11 +78,11 @@ export function ScanGames({ open, onClose }: { open: boolean; onClose: () => voi
     );
     // Cancellation may happen while the browser is still decoding a file.
     void cancelled.catch(() => {});
-    let readerUnavailable = false;
     let unopened = 0;
     let unavailable = 0;
     let partial = 0;
     let empty = 0;
+    let editionConflicts = 0;
     try {
       for (let index = 0; index < files.length; index++) {
         signal.throwIfAborted();
@@ -89,6 +91,7 @@ export function ScanGames({ open, onClose }: { open: boolean; onClose: () => voi
         const passes: string[] = [];
         let phoneStatus = "Reader unavailable";
         if (diagnostics) setReport("");
+        setMessage("");
         const photo = await openScanPhoto(file).catch(() => null);
         if (signal.aborted) {
           if (photo) photo.width = photo.height = 0;
@@ -115,6 +118,9 @@ export function ScanGames({ open, onClose }: { open: boolean; onClose: () => voi
                 .catch(() => null)
             : Promise.resolve(null);
         const localHits: ScanHit[] = [];
+        const printedCodes = new Set<string>();
+        const started = performance.now();
+        let passCount = 0;
         const conflicts = new Set<string>();
         let reader: Awaited<ReturnType<typeof createBoxReader>> | undefined;
         const localController = new AbortController();
@@ -136,7 +142,6 @@ export function ScanGames({ open, onClose }: { open: boolean; onClose: () => voi
         const timer = window.setTimeout(stop, 90000);
 
         const localTask = (async () => {
-          if (readerUnavailable) return null;
           if (!reader) {
             try {
               const { createBoxReader } = await import("@/lib/box-ocr");
@@ -147,7 +152,6 @@ export function ScanGames({ open, onClose }: { open: boolean; onClose: () => voi
               }
               reader = nextReader;
             } catch {
-              if (!stopped && !signal.aborted) readerUnavailable = true;
               return null;
             }
           }
@@ -160,6 +164,8 @@ export function ScanGames({ open, onClose }: { open: boolean; onClose: () => voi
               },
               (stage, text, titles) => {
                 if (stopped || signal.aborted) return;
+                passCount++;
+                for (const code of printedGtins(text)) printedCodes.add(code);
                 setProgress(`Reading photo ${index + 1} of ${files.length} · ${stage}`);
                 if (diagnostics) {
                   passes.push(
@@ -195,22 +201,31 @@ export function ScanGames({ open, onClose }: { open: boolean; onClose: () => voi
           photo.width = photo.height = 0;
         });
         signal.throwIfAborted();
+        const printedHits = barcodeHits([...printedCodes]);
         if (diagnostics) {
           const names = (items: ScanHit[]) => items.map((hit) => hit.name).join(", ") || "none";
           setReport(
             [
               "Photo " + (index + 1) + " · " + dimensions,
-              "Phone reader · " + phoneStatus + " · " + passes.length + " passes",
+              "Phone reader · " +
+                phoneStatus +
+                " · " +
+                passCount +
+                " passes · " +
+                Math.round(performance.now() - started) +
+                " ms",
               "Phone matches · " + names(localHits),
               "Server matches · " + (remote?.ok ? names(remote.hits) : "unavailable"),
               "Barcode reader · " +
                 (barcodes.supported
                   ? barcodes.count + " valid codes · " + names(barcodes.hits)
                   : "unavailable"),
+              "Printed GTIN reader · " + printedCodes.size + " valid codes · " + names(printedHits),
               ...passes,
             ].join("\n\n"),
           );
         }
+        if (conflicts.size) editionConflicts += conflicts.size;
         const blocked = new Set([
           ...conflicts,
           ...CATALOG_EXTERNAL_ID_CONFLICTS.map((c) => c.externalId),
@@ -219,7 +234,10 @@ export function ScanGames({ open, onClose }: { open: boolean; onClose: () => voi
           [
             ...localHits.map((hit) => ({ source: "ocr" as const, hit })),
             ...(remote?.ok ? remote.hits.map((hit) => ({ source: "visual" as const, hit })) : []),
-            ...barcodes.hits.map((hit) => ({ source: "barcode" as const, hit })),
+            ...[...barcodes.hits, ...printedHits].map((hit) => ({
+              source: "barcode" as const,
+              hit,
+            })),
           ],
           GAMES,
           blocked,
@@ -243,8 +261,13 @@ export function ScanGames({ open, onClose }: { open: boolean; onClose: () => voi
             ? `The scanner couldn’t finish ${unavailable} photo${unavailable === 1 ? "" : "s"}. Try the same photo again.`
             : "",
           partial ? "Scanning stopped early. You can review the titles found so far." : "",
+          editionConflicts
+            ? "Some possible editions or expansions need manual title verification."
+            : "",
           empty ? `No titles recognized in ${empty} photo${empty === 1 ? "" : "s"}.` : "",
-          empty ? "Add another angle or search for a missing title." : "",
+          empty
+            ? "Try a closer, glare-free photo of the title or spine, or search for a missing title."
+            : "",
         ]
           .filter(Boolean)
           .join(" "),
@@ -289,11 +312,13 @@ export function ScanGames({ open, onClose }: { open: boolean; onClose: () => voi
     close();
   }
   const canSelect = (row: ScanRow) =>
-    row.bggId
-      ? !owned.includes(row.bggId)
-      : !!row.name.trim() &&
-        row.name.trim().length <= 120 &&
-        !/^(unknown|unidentified)( box| game)?$/i.test(row.name);
+    row.possibleExpansion
+      ? false
+      : row.bggId
+        ? !owned.includes(row.bggId)
+        : !!row.name.trim() &&
+          row.name.trim().length <= 120 &&
+          !/^(unknown|unidentified)( box| game)?$/i.test(row.name);
   return (
     <Dialog.Root
       open={open}
@@ -411,18 +436,24 @@ export function ScanGames({ open, onClose }: { open: boolean; onClose: () => voi
                   {rows.length} found · {selected.length} selected
                 </span>
                 <button
-                  disabled={!rows.some(canSelect)}
+                  disabled={!rows.some((r) => canSelect(r) && !!r.bggId)}
                   onClick={() => {
-                    const all = rows.filter(canSelect).every((r) => r.selected);
+                    const all = rows
+                      .filter((r) => canSelect(r) && !!r.bggId)
+                      .every((r) => r.selected);
                     setRows((prev) =>
-                      prev.map((row) => ({ ...row, selected: !all && canSelect(row) })),
+                      prev.map((row) => ({
+                        ...row,
+                        selected: row.bggId ? !all && canSelect(row) : row.selected,
+                      })),
                     );
                   }}
                   className="font-semibold text-sky"
                 >
-                  {rows.filter(canSelect).length && rows.filter(canSelect).every((r) => r.selected)
+                  {rows.filter((r) => canSelect(r) && !!r.bggId).length &&
+                  rows.filter((r) => canSelect(r) && !!r.bggId).every((r) => r.selected)
                     ? "Clear selection"
-                    : "Select all"}
+                    : "Select catalog matches"}
                 </button>
               </div>
               <ul className="min-h-0 overflow-y-auto divide-y divide-border">
@@ -434,11 +465,13 @@ export function ScanGames({ open, onClose }: { open: boolean; onClose: () => voi
                         <span className="text-xs text-muted-foreground">
                           {row.bggId && owned.includes(row.bggId)
                             ? "Already in vault"
-                            : !row.bggId
-                              ? "Unverified identity · Check before adding as custom game"
-                              : row.confidence === "high"
-                                ? "Catalog match"
-                                : "Check this match"}
+                            : row.possibleExpansion
+                              ? "Possible expansion · Search for the exact edition"
+                              : !row.bggId
+                                ? "Unverified identity · Check before adding as custom game"
+                                : row.confidence === "high"
+                                  ? "Catalog match"
+                                  : "Check this match"}
                         </span>
                       </span>
                       {canSelect(row) && (

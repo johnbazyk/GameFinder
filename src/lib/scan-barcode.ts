@@ -1,4 +1,5 @@
 import type { ScanHit } from "./scan";
+import { abortableRecognition } from "./scan-lifecycle";
 
 export type BarcodeReference = { gtin: string; bggId: string; name: string; source: string };
 /** Only publisher/authorized, edition-specific product mappings belong here. */
@@ -20,6 +21,31 @@ export function matchBarcode(raw: string, refs: readonly BarcodeReference[]): Sc
   const { bggId, name } = matches[0];
   return { bggId, name, confidence: "review" };
 }
+/** OCR fallback for printed GTIN digits, not a decoder of barcode bars.
+ * Only isolated number lines or explicit UPC/EAN/GTIN labels qualify.
+ * Unmapped codes never generate game suggestions.
+ */
+export function printedGtins(text: string): string[] {
+  const codes = new Set<string>();
+  for (const line of text.split(/[\n|]+/)) {
+    const value = line.trim().replace(/^(?:UPC|EAN|GTIN)(?:[- ]?(?:8|12|13|14))?\s*[:#]?\s*/i, "");
+    if (!/^\d(?:[\d -]*\d)?$/.test(value)) continue;
+    const code = normalizeGtin(value.replace(/[ -]/g, ""));
+    if (code) codes.add(code);
+  }
+  return [...codes];
+}
+export function barcodeHits(
+  codes: readonly string[],
+  refs: readonly BarcodeReference[] = APPROVED_BARCODE_REFERENCES,
+): ScanHit[] {
+  const hits = new Map<string, ScanHit>();
+  for (const code of codes) {
+    const hit = matchBarcode(code, refs);
+    if (hit?.bggId) hits.set(hit.bggId, hit);
+  }
+  return [...hits.values()];
+}
 export async function readLocalBarcodes(photo: HTMLCanvasElement, signal: AbortSignal) {
   const Detector = (
     globalThis as typeof globalThis & {
@@ -33,12 +59,15 @@ export async function readLocalBarcodes(photo: HTMLCanvasElement, signal: AbortS
     signal.throwIfAborted();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const detection = new Detector({ formats: ["ean_8", "ean_13", "upc_a"] }).detect(photo);
-    const detected = await Promise.race([
-      detection,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error("Barcode timeout")), 2500);
-      }),
-    ]).finally(() => clearTimeout(timer));
+    const detected = await abortableRecognition(
+      Promise.race([
+        detection,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error("Barcode timeout")), 2500);
+        }),
+      ]),
+      signal,
+    ).finally(() => clearTimeout(timer));
     signal.throwIfAborted();
     const codes = [
       ...new Set(
@@ -48,9 +77,7 @@ export async function readLocalBarcodes(photo: HTMLCanvasElement, signal: AbortS
     return {
       supported: true,
       count: codes.length,
-      hits: codes
-        .map((c) => matchBarcode(c, APPROVED_BARCODE_REFERENCES))
-        .filter((h): h is ScanHit => h !== null),
+      hits: barcodeHits(codes),
     };
   } catch {
     return { supported: false, count: 0, hits: [] as ScanHit[] };

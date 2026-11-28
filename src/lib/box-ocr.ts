@@ -1,6 +1,7 @@
 import { createWorker, OEM, PSM } from "tesseract.js";
 import {
   diagonalScanPhoto,
+  fullScanView,
   enhancedScanPhoto,
   rotateScanPhoto,
   scanTitleBand,
@@ -9,6 +10,7 @@ import {
 import { GAMES } from "./catalog";
 import { boxTitleKey, conflictingBaseTitles, findBoxTitles } from "./box-titles";
 import type { ScanHit } from "./scan";
+import { abortableRecognition } from "./scan-lifecycle";
 
 export async function createBoxReader(signal: AbortSignal) {
   const base = new URL(import.meta.env.BASE_URL + "scan-ocr/", location.origin);
@@ -30,7 +32,10 @@ export async function createBoxReader(signal: AbortSignal) {
   signal.addEventListener("abort", close, { once: true });
   try {
     signal.throwIfAborted();
-    await worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT });
+    await abortableRecognition(
+      worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT }),
+      signal,
+    );
   } catch (error) {
     close();
     throw error;
@@ -54,13 +59,25 @@ export async function createBoxReader(signal: AbortSignal) {
       }
       let readingTurn: 0 | 1 | -1 | 2 = 0;
       const directionHits = new Map<0 | 1 | -1 | 2, Set<string>>();
-      let stage = "Original and title bands";
-      function* views() {
+      let stage = "Full image";
+      function* fullViews() {
+        const full = fullScanView(photo);
+        try {
+          for (const turn of [0, 1, -1, 2] as const) {
+            readingTurn = turn;
+            if (turn === 0) yield full;
+            else yield* temporary(rotateScanPhoto(full, turn));
+          }
+        } finally {
+          if (full !== photo) full.width = full.height = 0;
+        }
+      }
+      function* titleViews() {
+        stage = "Title bands";
         for (const turn of [0, 1, -1, 2] as const) {
           readingTurn = turn;
           const upright = turn === 0 ? photo : rotateScanPhoto(photo, turn);
           try {
-            yield upright;
             yield* temporary(scanTitleBand(upright, false));
             yield* temporary(scanTitleBand(upright, true));
           } finally {
@@ -68,8 +85,10 @@ export async function createBoxReader(signal: AbortSignal) {
           }
         }
       }
-      function* contrastViews() {
-        for (const mode of ["compactRed", "redInk", "red", "detail", "warm", "green"] as const) {
+      function* contrastViews(
+        modes: readonly ("compactRed" | "redInk" | "red" | "detail" | "warm" | "green")[],
+      ) {
+        for (const mode of modes) {
           stage = mode;
           const enhanced = enhancedScanPhoto(photo, mode);
           try {
@@ -85,9 +104,14 @@ export async function createBoxReader(signal: AbortSignal) {
       }
       async function recognize(view: HTMLCanvasElement, deskew = false) {
         signal.throwIfAborted();
-        const result = await worker.recognize(view, { rotateAuto: deskew });
+        // A terminated OCR worker may leave its outstanding job promise unsettled.
+        // Race abort explicitly so temporary canvases unwind via their finally blocks.
+        const result = await abortableRecognition(
+          worker.recognize(view, { rotateAuto: deskew }),
+          signal,
+        );
         signal.throwIfAborted();
-        for (const key of conflictingBaseTitles(result.data.text)) {
+        for (const key of conflictingBaseTitles(result.data.text, GAMES)) {
           for (const game of GAMES) {
             if (boxTitleKey(game.name) !== key || blocked.has(game.bggId)) continue;
             blocked.add(game.bggId);
@@ -114,7 +138,10 @@ export async function createBoxReader(signal: AbortSignal) {
           }
         }
       }
-      for (const view of views()) await recognize(view);
+      // Read every orientation before spending time on secondary crops.
+      for (const view of fullViews()) await recognize(view);
+      for (const view of contrastViews(["compactRed"])) await recognize(view);
+      for (const view of titleViews()) await recognize(view);
       {
         // Limit extra mobile OCR work to the two orientations with the most catalog evidence.
         stage = "Shelf region";
@@ -148,7 +175,8 @@ export async function createBoxReader(signal: AbortSignal) {
           diagonal.width = diagonal.height = 0;
         }
       }
-      for (const view of contrastViews()) await recognize(view);
+      for (const view of contrastViews(["redInk", "red", "detail", "warm", "green"]))
+        await recognize(view);
       return [...hits.values()];
     },
   };

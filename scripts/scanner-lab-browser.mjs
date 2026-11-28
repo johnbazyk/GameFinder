@@ -74,7 +74,16 @@ try {
         });
         photo.width = photo.height = original.width = original.height = 0;
       }
-      for (const kind of ["diagonal", "mixed", "empty", "expansion"]) {
+      for (const kind of [
+        "diagonal",
+        "mixed",
+        "empty",
+        "expansion",
+        "difficult-titles",
+        "colored-spines",
+        "edition",
+        "wingspan-expansion",
+      ]) {
         const photo = document.createElement("canvas");
         photo.width = 900;
         photo.height = 700;
@@ -92,6 +101,31 @@ try {
           ctx.translate(670, 180);
           ctx.rotate(Math.PI / 2);
           ctx.fillText("WINGSPAN", 0, 0);
+        } else if (kind === "difficult-titles") {
+          ctx.font = "italic bold 60px Georgia";
+          ctx.fillText("SPL ENDOR", 45, 115);
+          ctx.font = "bold 52px Georgia";
+          ctx.fillText("CAR CASSONNE", 45, 260);
+          ctx.font = "bold 60px Arial";
+          ctx.fillText("CODENAMES", 45, 405);
+        } else if (kind === "colored-spines") {
+          ctx.fillStyle = "#24252d";
+          ctx.fillRect(10, 20, 880, 220);
+          ctx.fillStyle = "#f7d052";
+          ctx.font = "bold 55px Georgia";
+          ctx.fillText("SPLENDOR", 45, 130);
+          ctx.fillStyle = "#8b282e";
+          ctx.fillRect(10, 260, 880, 220);
+          ctx.fillStyle = "#ffffff";
+          ctx.fillText("CARCASSONNE", 45, 390);
+        } else if (kind === "edition") {
+          ctx.fillText("CODENAMES", 30, 120);
+          ctx.font = "bold 45px Arial";
+          ctx.fillText("PICTURES", 30, 200);
+        } else if (kind === "wingspan-expansion") {
+          ctx.fillText("WINGSPAN", 30, 120);
+          ctx.font = "bold 42px Arial";
+          ctx.fillText("EUROPEAN EXPANSION", 30, 200);
         } else if (kind === "expansion") {
           ctx.font = "bold 46px Arial";
           ctx.fillText("CATAN 5-6 PLAYER EXTENSION", 20, 150);
@@ -118,6 +152,10 @@ try {
         mixed: ["Catan", "Wingspan"],
         empty: [],
         expansion: [],
+        "difficult-titles": ["Carcassonne", "Codenames", "Splendor"],
+        "colored-spines": ["Carcassonne", "Splendor"],
+        edition: ["Codenames: Pictures"],
+        "wingspan-expansion": [],
       }[item.kind];
       assert.deepEqual(item.names, expected, item.kind);
       continue;
@@ -126,6 +164,12 @@ try {
     assert.ok(item.names.includes("Catan"), "Catan missing at turn " + item.turn);
     assert.ok(item.names.includes("Wingspan"), "Wingspan missing at turn " + item.turn);
     assert.equal(item.returned, item.names.length);
+    assert.deepEqual(item.stages.slice(0, 4), [
+      "Full image 0°",
+      "Full image 90°",
+      "Full image -90°",
+      "Full image 180°",
+    ]);
     assert.ok(item.stages.some((s) => s.startsWith("Shelf region")));
     assert.ok(item.stages.some((s) => s.startsWith("Diagonal")));
   }

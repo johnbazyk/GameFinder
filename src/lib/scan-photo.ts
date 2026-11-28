@@ -141,3 +141,17 @@ export function* shelfRegions(photo: HTMLCanvasElement) {
     }
   }
 }
+
+/** Bound the first four full-image passes; original pixels remain available for region crops. */
+export function fullScanView(photo: HTMLCanvasElement, maxEdge = 1800) {
+  const scale = Math.min(1, maxEdge / Math.max(photo.width, photo.height));
+  if (scale === 1) return photo;
+  const copy = document.createElement("canvas");
+  copy.width = Math.max(1, Math.round(photo.width * scale));
+  copy.height = Math.max(1, Math.round(photo.height * scale));
+  const ctx = copy.getContext("2d");
+  if (!ctx) throw new Error("Photo unavailable");
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(photo, 0, 0, copy.width, copy.height);
+  return copy;
+}

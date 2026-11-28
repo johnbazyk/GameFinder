@@ -6,6 +6,7 @@ on:
       - 'stabilization/07-*'
       - 'stabilization/08-*'
       - 'stabilization/09-*'
+      - 'stabilization/10-*'
 permissions:
   contents: read
 jobs:

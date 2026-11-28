@@ -26,20 +26,59 @@ function titleDistance(a: string, b: string) {
   return previous[b.length];
 }
 
-// An explicit expansion label can invalidate an isolated base-title crop.
-export function conflictingBaseTitles(text: string): string[] {
+// An explicit edition/expansion label can invalidate an isolated base-title crop.
+// Only nearby, explicit signals are used. This is deliberately conservative:
+// a shelf containing both a base and its expansion may require manual confirmation.
+export type BoxTitleIdentity = { name: string; expansions?: readonly { name: string }[] };
+export function conflictingBaseTitles(
+  text: string,
+  catalog: readonly BoxTitleIdentity[] = [],
+): string[] {
   const key = boxTitleKey(text).replace(/\b(?:cat an|c atan|c4tan|cat4n)\b/g, "catan");
+  const blocked = new Set<string>();
   if (
     /\bcatan\b.{0,45}\b(?:junior|seafarers|expansion|extension|knights|starfarers|explorers|traders|duel|5 6 player)\b/.test(
       key,
     )
   )
-    return ["catan"];
-  return [];
+    blocked.add("catan");
+  const lines = text
+    .split(/[\n|]+/)
+    .map(boxTitleKey)
+    .filter(Boolean);
+  const catalogTitles = catalog.map((g) => boxTitleKey(g.name));
+  for (const game of catalog) {
+    const title = boxTitleKey(game.name);
+    if (title.length < 4) continue;
+    const subtitles = [
+      ...(game.expansions ?? []).map((e) => boxTitleKey(e.name)),
+      ...catalogTitles
+        .filter((key) => key.startsWith(title + " "))
+        .map((key) => key.slice(title.length + 1)),
+    ].filter(Boolean);
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const position = (" " + line + " ").indexOf(" " + title + " ");
+      if (position < 0) continue;
+      const suffix = line.slice(position + title.length).trim();
+      const next = lines[i + 1] ?? "";
+      const edition =
+        /^(?:the )?(?:[a-z0-9]+ ){0,4}(?:expansion|extension|mini expansion|expansion pack|standalone expansion|junior|deluxe edition|collector s edition|anniversary edition)(?: |$)/;
+      if (
+        (suffix && edition.test(suffix)) ||
+        (!suffix && edition.test(next)) ||
+        subtitles.some(
+          (sub) => suffix === sub || suffix.startsWith(sub + " ") || (!suffix && next === sub),
+        )
+      )
+        blocked.add(title);
+    }
+  }
+  return [...blocked];
 }
 
 // OCR often reads the designer, title and subtitle as a single line.
-export function findBoxTitles<T extends { name: string }>(
+export function findBoxTitles<T extends BoxTitleIdentity>(
   text: string,
   catalog: readonly T[],
 ): T[] {
@@ -132,5 +171,6 @@ export function findBoxTitles<T extends { name: string }>(
       }
     }
   }
-  return [...found];
+  const blocked = new Set(conflictingBaseTitles(text, catalog));
+  return [...found].filter((game) => !blocked.has(boxTitleKey(game.name)));
 }
