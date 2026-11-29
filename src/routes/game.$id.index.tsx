@@ -1,7 +1,7 @@
 import { GameCharacterDetails } from "@/components/game-character-details";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { ExternalLink, Heart, Library, Mic, Play, Trophy } from "lucide-react";
+import { ExternalLink, Heart, Library, LockKeyhole, Mic, Play, Trophy } from "lucide-react";
 import { toast } from "sonner";
 import { GameCover } from "@/components/game-cover";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,6 @@ import { useAppStore, savedGameMatch } from "@/lib/store";
 import { amazonSearchUrl } from "@/lib/affiliate";
 import { useFlag } from "@/lib/flags";
 import { SIMILARITY_CONTEXT } from "@/lib/game-similarity";
-import { FinnCoach } from "@/components/finn-coach";
 
 export const Route = createFileRoute("/game/$id/")({ component: GamePage });
 
@@ -22,6 +21,7 @@ function GamePage() {
   const game = getGame(id);
   const customGame = useAppStore((s) => s.customGames.find((entry) => entry.id === id));
   const entitlementReady = useAppStore((s) => s.entitlementReady);
+  const premium = useAppStore((s) => s.entitlementReady && s.isPremium);
   const ownedIds = useAppStore((s) => s.owned);
   const owned = ownedIds.includes(id);
   const wish = useAppStore((s) => s.wishlist.includes(id));
@@ -48,6 +48,7 @@ function GamePage() {
         })
       : "";
   const [logging, setLogging] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   const [enjoyed, setEnjoyed] = useState(true);
   const amazonOn = useFlag("amazon_cta");
 
@@ -70,7 +71,7 @@ function GamePage() {
             are added.
           </p>
           {owned ? (
-            <Button className="w-full" variant="outline" onClick={() => removeOwned(id)}>
+            <Button className="w-full" variant="outline" onClick={() => setConfirmRemove(id)}>
               Remove from Vault
             </Button>
           ) : (
@@ -83,11 +84,23 @@ function GamePage() {
             <Button
               className="w-full"
               variant={wish ? "secondary" : "outline"}
+              disabled={!entitlementReady}
               onClick={() => toggleWishlist(id)}
             >
               <Heart className={wish ? "size-4 fill-fox text-fox" : "size-4"} />
               {wish ? "Remove from Wishlist" : "Add to Wishlist"}
             </Button>
+          )}
+          {confirmRemove === id && (
+            <RemoveConfirmation
+              name={customGame.title}
+              onCancel={() => setConfirmRemove(null)}
+              onConfirm={() => {
+                removeOwned(id);
+                setConfirmRemove(null);
+                toast("Removed from your Vault");
+              }}
+            />
           )}
           <p className="text-xs text-muted-foreground">
             Finn is unavailable for this entry until a correct edition and authorized source are
@@ -131,16 +144,14 @@ function GamePage() {
 
       {reason ? <p className="mt-4 rounded-card bg-fox/10 px-4 py-3 text-sm">{reason}</p> : null}
 
-      <p className="mt-5 text-pretty leading-relaxed">{game.description}</p>
-
-      <div className="mt-5 grid grid-cols-2 gap-2">
+      <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2">
         {owned ? (
           <>
             <Button variant="moss" disabled>
               <Library className="size-4" />
               In Your Vault
             </Button>
-            <Button variant="outline" onClick={() => removeOwned(game.bggId)}>
+            <Button variant="outline" onClick={() => setConfirmRemove(game.bggId)}>
               Remove from Vault
             </Button>
           </>
@@ -159,7 +170,11 @@ function GamePage() {
             </Button>
             <Button
               variant={wish ? "secondary" : "outline"}
-              onClick={() => toggleWishlist(game.bggId)}
+              disabled={!entitlementReady}
+              onClick={() => {
+                toggleWishlist(game.bggId);
+                toast(wish ? "Removed from your Wishlist" : "Added to your Wishlist");
+              }}
             >
               <Heart className={wish ? "size-4 fill-fox text-fox" : "size-4"} />
               {wish ? "Remove from Wishlist" : "Add to Wishlist"}
@@ -167,25 +182,36 @@ function GamePage() {
           </>
         )}
       </div>
+      {confirmRemove === game.bggId && (
+        <RemoveConfirmation
+          name={game.name}
+          onCancel={() => setConfirmRemove(null)}
+          onConfirm={() => {
+            removeOwned(game.bggId);
+            setConfirmRemove(null);
+            toast("Removed from your Vault");
+          }}
+        />
+      )}
       <Button className="mt-3 w-full" variant="secondary" asChild>
         <Link to="/game/$id/teach" params={{ id: game.bggId }}>
-          <Mic className="size-4" />
-          Teach me
+          {premium ? <Mic className="size-4" /> : <LockKeyhole className="size-4" />}
+          Teach Me{premium ? "" : " · Premium"}
         </Link>
       </Button>
-      <FinnCoach game={game} />
+      <p className="mt-5 text-pretty leading-relaxed">{game.description}</p>
 
       <GameCharacterDetails key={game.bggId} game={game} context={context} />
 
       <section className="mt-6 rounded-card bg-card p-4 shadow-card">
         <h2 className="font-display text-xl">Scorecard</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Named players, this game's real pad, wins that never reset.
+          Track scores and winning records, or quickly log a play.
         </p>
         <Button className="mt-3 w-full" asChild>
           <Link to="/game/$id/score" params={{ id: game.bggId }}>
-            <Trophy className="size-4" />
-            Open {game.name} scorecard
+            {premium ? <Trophy className="size-4" /> : <LockKeyhole className="size-4" />}
+            Open Scorecard{premium ? "" : " · Premium"}
           </Link>
         </Button>
         {logging ? (
@@ -194,6 +220,7 @@ function GamePage() {
             <div className="flex gap-2">
               <Button
                 size="sm"
+                aria-pressed={enjoyed}
                 variant={enjoyed ? "primary" : "outline"}
                 onClick={() => setEnjoyed(true)}
               >
@@ -201,6 +228,7 @@ function GamePage() {
               </Button>
               <Button
                 size="sm"
+                aria-pressed={!enjoyed}
                 variant={!enjoyed ? "berry" : "outline"}
                 onClick={() => setEnjoyed(false)}
               >
@@ -221,6 +249,9 @@ function GamePage() {
             >
               Save play
             </Button>
+            <Button variant="ghost" onClick={() => setLogging(false)}>
+              Cancel
+            </Button>
           </div>
         ) : (
           <Button className="mt-3 w-full" variant="ghost" onClick={() => setLogging(true)}>
@@ -238,8 +269,8 @@ function GamePage() {
           className="mt-6 flex items-center justify-between rounded-card bg-fox px-4 py-4 text-cream shadow-card"
         >
           <div>
-            <p className="font-display text-lg">Don't own it yet? It's worth it.</p>
-            <p className="text-sm text-cream/80">Buy on Amazon</p>
+            <p className="font-display text-lg">Find a copy</p>
+            <p className="text-sm text-cream/80">Search Amazon</p>
           </div>
           <ExternalLink className="size-5" />
         </a>
@@ -283,5 +314,34 @@ function GamePage() {
         </section>
       ) : null}
     </div>
+  );
+}
+
+function RemoveConfirmation({
+  name,
+  onCancel,
+  onConfirm,
+}: {
+  name: string;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <section
+      aria-label="Confirm Vault removal"
+      className="mt-3 rounded-card bg-card p-4 ring-1 ring-border"
+    >
+      <p className="text-sm">
+        Remove {name} from your Vault? Finn will no longer recommend it as owned.
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button variant="outline" onClick={onCancel}>
+          Keep game
+        </Button>
+        <Button variant="berry" onClick={onConfirm}>
+          Confirm removal
+        </Button>
+      </div>
+    </section>
   );
 }

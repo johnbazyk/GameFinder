@@ -358,18 +358,20 @@ export const useAppStore = create<AppState>()(
         });
         return "ok";
       },
-      removePlayer: (id) =>
+      removePlayer: (id) => {
+        if (get().scoreSessions.some((session) => session.playerIds.includes(id))) return;
         set({
           tablePlayers: get().tablePlayers.filter((p) => p.id !== id),
           lastPlayerIds: get().lastPlayerIds.filter((x) => x !== id),
-        }),
+        });
+      },
 
       scoreSessions: [],
       saveSession: (session) => {
         const full: ScoreSession = { ...session, id: nid(), at: Date.now() };
         haptic(get().haptics);
         set({
-          scoreSessions: [full, ...get().scoreSessions].slice(0, 400),
+          scoreSessions: [full, ...get().scoreSessions],
           lastPlayerIds: full.playerIds,
         });
         const game = getGame(full.bggId);

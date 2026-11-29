@@ -27,6 +27,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const hideNav =
     pathname.startsWith("/wizard") ||
     pathname.startsWith("/internal") ||
@@ -89,8 +90,16 @@ export function AppShell({ children }: { children: ReactNode }) {
         menuButtonRef.current?.focus();
       }
     }
+    function closeOutside(event: PointerEvent) {
+      if (event.target instanceof Node && !menuRef.current?.contains(event.target))
+        setMenuOpen(false);
+    }
     document.addEventListener("keydown", closeOnEscape);
-    return () => document.removeEventListener("keydown", closeOnEscape);
+    document.addEventListener("pointerdown", closeOutside);
+    return () => {
+      document.removeEventListener("keydown", closeOnEscape);
+      document.removeEventListener("pointerdown", closeOutside);
+    };
   }, [menuOpen]);
 
   useEffect(() => {
@@ -123,6 +132,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className={cn("paper-grain min-h-dvh text-foreground", showAd && "app-has-ad")}>
       <AccountSync />
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-2 focus:z-50 focus:rounded-button focus:bg-card focus:px-4 focus:py-3 focus:font-semibold"
+      >
+        Skip to main content
+      </a>
       {hideNav ? null : (
         <header className="sticky top-0 z-30 border-b border-border/70 bg-background/80 backdrop-blur-md">
           <div className="mx-auto flex h-14 max-w-3xl items-center justify-between px-4">
@@ -161,7 +176,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 );
               })}
             </nav>
-            <div className="relative">
+            <div ref={menuRef} className="relative">
               <button
                 ref={menuButtonRef}
                 type="button"
@@ -177,7 +192,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 id="secondary-navigation"
                 aria-label="Secondary navigation"
                 hidden={!menuOpen}
-                className="absolute right-0 top-full z-40 mt-2 w-64 overflow-hidden rounded-card border border-border bg-background p-1 shadow-lift"
+                className="absolute right-0 top-full z-40 mt-2 w-64 max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-9rem)] overflow-y-auto rounded-card border border-border bg-background p-1 shadow-lift"
               >
                 <Link
                   to="/table-setup"
@@ -228,6 +243,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         </header>
       )}
       <main
+        id="main-content"
+        tabIndex={-1}
         className={cn(
           "mx-auto w-full max-w-3xl px-4 pt-5",
           !hideNav && "safe-bottom",

@@ -4,9 +4,11 @@ import { cn } from "@/lib/utils";
 export function PieceSwatch({
   value,
   onChange,
+  disabled = false,
 }: {
   value: string;
   onChange: (hex: string) => void;
+  disabled?: boolean;
 }) {
   return (
     <div>
@@ -22,10 +24,13 @@ export function PieceSwatch({
                 type="button"
                 aria-label={c.label}
                 aria-pressed={on}
+                disabled={disabled}
                 onClick={() => onChange(c.hex)}
                 className={cn(
-                  "grid size-11 place-items-center rounded-full transition-transform duration-150 ease-out active:scale-[0.96]",
-                  on ? "ring-2 ring-fox ring-offset-2 ring-offset-background" : "ring-1 ring-border",
+                  "grid size-11 place-items-center rounded-full transition-transform duration-150 ease-out active:scale-[0.96] disabled:opacity-60",
+                  on
+                    ? "ring-2 ring-fox ring-offset-2 ring-offset-background"
+                    : "ring-1 ring-border",
                 )}
               >
                 <span className="size-8 rounded-full" style={{ background: c.hex }} />

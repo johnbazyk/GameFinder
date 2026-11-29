@@ -77,7 +77,7 @@ test("persisted duplicate records normalize on hydration without deleting owned 
   assert.deepEqual(store.getState().owned, ["3931", "822"]);
   assert.deepEqual(store.getState().wishlist, ["9209"]);
 });
-test("Featured uses stable rotation, replaces acquired titles, returns fewer if pool exhausted", () => {
+test("Featured uses stable rotation, replaces acquired titles, and fills from eligible unowned catalog", () => {
   const now = 0,
     featured = scoring.featuredGames([], now);
   assert.equal(featured.length, 3);
@@ -86,7 +86,26 @@ test("Featured uses stable rotation, replaces acquired titles, returns fewer if 
   const replacement = scoring.featuredGames([featured[0].bggId], now);
   assert.equal(replacement.length, 3);
   assert.ok(!replacement.some((g) => g.bggId === featured[0].bggId));
-  assert.deepEqual(scoring.featuredGames(catalog.FEATURED_GAME_IDS, now), []);
+  const curatedOwned = catalog.FEATURED_GAME_IDS;
+  const fallback = scoring.featuredGames(curatedOwned, now);
+  assert.equal(fallback.length, 3);
+  assert.ok(fallback.every((g) => !curatedOwned.includes(g.bggId) && catalog.isStandaloneGame(g)));
+  assert.equal(new Set(fallback.map((g) => g.bggId)).size, 3);
+  const oneCurated = scoring.featuredGames(curatedOwned.slice(1), now);
+  assert.equal(oneCurated.length, 3);
+  assert.equal(oneCurated[0].bggId, curatedOwned[0]);
+  const allOwned = catalog.GAMES.map((g) => g.bggId);
+  assert.deepEqual(scoring.featuredGames(allOwned, now), []);
+  const last = fallback[0].bggId;
+  assert.deepEqual(
+    scoring
+      .featuredGames(
+        allOwned.filter((id) => id !== last),
+        now,
+      )
+      .map((g) => g.bggId),
+    [last],
+  );
 });
 test("Discover acquisition excludes owned before ranking; explicit retrieval remains complete", () => {
   const ctx = { ...base, players: 2, maxTimeMin: 60 };

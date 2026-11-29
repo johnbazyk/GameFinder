@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { Play } from "lucide-react";
+import { Play, Volume2 } from "lucide-react";
 import type { Game } from "@/lib/types";
 import { lessonRecording } from "@/lib/catan-voice-preview";
 import { chapters } from "@/lib/guide-chapters";
@@ -32,6 +32,7 @@ function Lesson({ game, guide, variant }: Props & { guide?: Guide }) {
   const audio = useRef<HTMLAudioElement>(null);
   const answerAudio = useRef<HTMLAudioElement>(null);
   const [index, setIndex] = useState(0);
+  const [expanded, setExpanded] = useState<string | null>("goal");
   const [started, setStarted] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [error, setError] = useState(false);
@@ -55,6 +56,7 @@ function Lesson({ game, guide, variant }: Props & { guide?: Guide }) {
     setStarted(true);
     setError(false);
     setIndex(next);
+    setExpanded(chapters[next].id);
     player.src = lessonRecording(guide, chapters[next]);
     void player.play().catch((err) => {
       if (request === playback.current && err.name !== "AbortError") setError(true);
@@ -91,18 +93,16 @@ function Lesson({ game, guide, variant }: Props & { guide?: Guide }) {
         Quick-start teaching notes and recordings · Not independently verified against your edition.
       </p>
       <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={() => playChapter(0)}
-          disabled={!guide}
-          className="rounded-full bg-fox px-3 py-1.5 text-sm font-semibold text-cream"
+        <a
+          href="#teaching-chapters"
+          className="flex min-h-11 items-center rounded-full bg-muted px-3 text-sm font-semibold"
         >
-          Lesson
-        </button>
+          Teaching guide
+        </a>
         <Link
           to="/game/$id/table"
           params={{ id: game.bggId }}
-          className="rounded-full bg-muted px-3 py-1.5 text-sm font-semibold"
+          className="flex min-h-11 items-center rounded-full bg-muted px-3 text-sm font-semibold"
         >
           Table talk
         </Link>
@@ -159,14 +159,19 @@ function Lesson({ game, guide, variant }: Props & { guide?: Guide }) {
               </button>
             </div>
           )}
-          <ol className="overflow-hidden rounded-card bg-card shadow-card">
+          <ol
+            id="teaching-chapters"
+            className="scroll-mt-20 overflow-hidden rounded-card bg-card shadow-card"
+          >
             {chapters.map((chapter, i) => {
               const selected = started && i === index;
+              const open = expanded === chapter.id;
               return (
                 <li key={chapter.id} className="border-b border-border last:border-0">
                   <button
                     type="button"
-                    onClick={() => playChapter(i)}
+                    onClick={() => setExpanded(open ? null : chapter.id)}
+                    aria-expanded={open}
                     aria-current={selected || undefined}
                     className={cn(
                       "flex min-h-14 w-full items-center gap-3 px-4 text-left",
@@ -183,14 +188,35 @@ function Lesson({ game, guide, variant }: Props & { guide?: Guide }) {
                     </span>
                     <span className="flex-1 font-semibold">{chapter.title}</span>
                     <span className="text-xs text-muted-foreground">
-                      {selected && playing ? "playing" : "play"}
+                      {selected && playing ? "playing" : open ? "Hide" : "Read"}
                     </span>
                   </button>
+                  {open && (
+                    <div className="space-y-3 px-4 pb-4">
+                      <p className="text-sm leading-relaxed">{guide[chapter.field]}</p>
+                      <button
+                        type="button"
+                        onClick={() => playChapter(i)}
+                        className="flex min-h-11 items-center gap-2 text-sm font-semibold text-sky"
+                      >
+                        <Volume2 aria-hidden="true" className="size-4" /> Play chapter audio
+                      </button>
+                    </div>
+                  )}
                 </li>
               );
             })}
           </ol>
         </>
+      )}
+      {!guide && (
+        <div
+          id="teaching-chapters"
+          className="rounded-card bg-card p-4 text-sm text-muted-foreground"
+        >
+          A written guide is not available for this edition yet. Use Ask Finn for general help or
+          consult the original rules.
+        </div>
       )}
       {questions}
     </section>

@@ -17,10 +17,10 @@ export const Route = createFileRoute("/internal/flags")({ component: InternalFla
 function InternalFlagsPage() {
   if (!import.meta.env.DEV)
     return (
-      <main>
+      <div>
         <h1 className="font-display text-2xl">Page unavailable</h1>
         <Link to="/">Return to Find</Link>
-      </main>
+      </div>
     );
   return <FlagsConsole />;
 }

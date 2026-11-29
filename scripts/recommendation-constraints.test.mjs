@@ -583,3 +583,39 @@ test("closest matches disclose below-threshold and unknown preferences without c
     { below: [], unknown: ["luck"] },
   );
 });
+
+test("real staged search preserves synchronous results and reports completed work in order", async () => {
+  const { runWizardSteps, hasUnseenRecommendations } =
+    await server.ssrLoadModule("/src/lib/scoring.ts");
+  const { taskPercent } = await server.ssrLoadModule("/src/lib/task-progress.ts");
+  const ctx = context({ players: 2, vibes: ["strategy"], ratingSeed: "phase12-stage-check" });
+  const user = {
+    owned: ["3931", "9209"],
+    wishlist: [],
+    plays: [],
+    vibeWeights: defaultUserWeights,
+  };
+  const steps = runWizardSteps(ctx, user);
+  const progress = [];
+  let next = steps.next();
+  while (!next.done) {
+    progress.push(taskPercent(next.value));
+    next = steps.next();
+  }
+  assert.deepEqual(progress, [25, 50, 75, 100]);
+  assert.deepEqual(next.value, runWizard(ctx, user));
+  const result = next.value;
+  const seen = [...result.ownedTop, ...result.unownedTop].map((g) => g.bggId);
+  assert.equal(hasUnseenRecommendations(result, seen), true);
+  assert.equal(
+    hasUnseenRecommendations(
+      result,
+      [...result.ownedList, ...result.unownedList].map((g) => g.bggId),
+    ),
+    false,
+  );
+  assert.equal(taskPercent(undefined), undefined);
+  assert.equal(taskPercent({ completed: 3, total: 2 }), undefined);
+  assert.equal(taskPercent({ completed: 0, total: 0 }), undefined);
+  assert.equal(taskPercent({ completed: 1, total: 3 }), 33);
+});

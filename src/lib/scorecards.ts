@@ -1,14 +1,7 @@
 import type { Game, ScoreSession } from "./types";
 
 export type ScoreKind =
-  | "points"
-  | "race"
-  | "team"
-  | "coop"
-  | "last"
-  | "rounds"
-  | "place"
-  | "result";
+  "points" | "race" | "team" | "coop" | "last" | "rounds" | "place" | "result";
 
 export type ScoreField = {
   id: string;
@@ -49,7 +42,11 @@ function last(summary: string): ScoreCardDef {
   return { kind: "last", summary, fields: [] };
 }
 function place(summary: string): ScoreCardDef {
-  return { kind: "place", summary, fields: [{ id: "place", label: "Finish", min: 1, max: 12, step: 1 }] };
+  return {
+    kind: "place",
+    summary,
+    fields: [{ id: "place", label: "Finish", min: 1, max: 12, step: 1 }],
+  };
 }
 function roundWins(summary: string, target?: number): ScoreCardDef {
   return { kind: "rounds", summary, fields: [rounds], target };
@@ -60,32 +57,45 @@ function result(summary: string): ScoreCardDef {
 
 /** Official-style scorecards. Research: publisher rules / BGG scoring for each title. */
 export const SCORE_CARDS: Record<string, ScoreCardDef> = {
-  "178900": team("Two teams. First to uncover every agent on their side wins — unless someone hits the assassin.", [
+  "178900": team(
+    "Two teams. First to uncover every agent on their side wins — unless someone hits the assassin.",
+    ["Red", "Blue"],
+  ),
+  "198773": team("Codenames: Pictures — same race: all of your team's cards, avoid the assassin.", [
     "Red",
     "Blue",
   ]),
-  "198773": team("Codenames: Pictures — same race: all of your team's cards, avoid the assassin.", ["Red", "Blue"]),
-  "266192": points("Highest total after a final count of birds, bonuses, eggs, food, and tucked cards.", [
-    { id: "birds", label: "Birds" },
-    { id: "bonus", label: "Bonus cards" },
-    { id: "goals", label: "End-of-round goals" },
-    { id: "eggs", label: "Eggs" },
-    { id: "food", label: "Cached food" },
-    { id: "tucked", label: "Tucked cards" },
-  ]),
-  "13": race("First to 10 victory points. Settlements 1, cities 2, longest road 2, largest army 2, VP cards 1.", 10, [
-    { id: "settlements", label: "Settlements", hint: "1 each" },
-    { id: "cities", label: "Cities", hint: "2 each" },
-    { id: "road", label: "Longest road", hint: "0 or 2", min: 0, max: 2 },
-    { id: "army", label: "Largest army", hint: "0 or 2", min: 0, max: 2 },
-    { id: "vpcards", label: "VP cards" },
-  ]),
-  "9209": points("Route points + completed tickets − failed tickets + longest continuous (10 in the US map).", [
-    { id: "routes", label: "Claimed routes" },
-    { id: "tickets", label: "Tickets completed" },
-    { id: "failed", label: "Tickets failed (enter as positive)", min: 0 },
-    { id: "longest", label: "Longest route bonus", hint: "Usually 10", min: 0, max: 15 },
-  ]),
+  "266192": points(
+    "Highest total after a final count of birds, bonuses, eggs, food, and tucked cards.",
+    [
+      { id: "birds", label: "Birds" },
+      { id: "bonus", label: "Bonus cards" },
+      { id: "goals", label: "End-of-round goals" },
+      { id: "eggs", label: "Eggs" },
+      { id: "food", label: "Cached food" },
+      { id: "tucked", label: "Tucked cards" },
+    ],
+  ),
+  "13": race(
+    "First to 10 victory points. Settlements 1, cities 2, longest road 2, largest army 2, VP cards 1.",
+    10,
+    [
+      { id: "settlements", label: "Settlements", hint: "1 each" },
+      { id: "cities", label: "Cities", hint: "2 each" },
+      { id: "road", label: "Longest road", hint: "0 or 2", min: 0, max: 2 },
+      { id: "army", label: "Largest army", hint: "0 or 2", min: 0, max: 2 },
+      { id: "vpcards", label: "VP cards" },
+    ],
+  ),
+  "9209": points(
+    "Route points + completed tickets − failed tickets + longest continuous (10 in the US map).",
+    [
+      { id: "routes", label: "Claimed routes" },
+      { id: "tickets", label: "Tickets completed" },
+      { id: "failed", label: "Tickets failed (enter as positive)", min: 0 },
+      { id: "longest", label: "Longest route bonus", hint: "Usually 10", min: 0, max: 15 },
+    ],
+  ),
   "230802": points("Tiles on the wall, plus row/column/color bonuses, minus the floor line.", [
     { id: "tiles", label: "Wall tiles" },
     { id: "rows", label: "Complete rows", hint: "2 each" },
@@ -122,9 +132,10 @@ export const SCORE_CARDS: Record<string, ScoreCardDef> = {
     { id: "guilds", label: "Guilds" },
   ]),
   "173346": result("7 Wonders Duel: military win, science win, or highest civilian score."),
-  "36218": points("Victory points on cards in your deck (Provinces, Duchies, Estates, Curses, extras).", [
-    { id: "vp", label: "Victory points" },
-  ]),
+  "36218": points(
+    "Victory points on cards in your deck (Provinces, Duchies, Estates, Curses, extras).",
+    [{ id: "vp", label: "Victory points" }],
+  ),
   "167791": points("Terraforming rating + awards, milestones, map tiles, and cards.", [
     { id: "tr", label: "TR" },
     { id: "awards", label: "Awards" },
@@ -132,7 +143,10 @@ export const SCORE_CARDS: Record<string, ScoreCardDef> = {
     { id: "board", label: "Cities / greenery" },
     { id: "cards", label: "Cards" },
   ]),
-  "169786": points("Popularity-modified coins, stars, and territory — enter the final printed score.", [total]),
+  "169786": points(
+    "Popularity-modified coins, stars, and territory — enter the final printed score.",
+    [total],
+  ),
   "174430": points("Campaign scenarios: checkmarks and XP, or a one-shot gold/XP total.", [
     { id: "gold", label: "Gold" },
     { id: "xp", label: "XP" },
@@ -142,9 +156,14 @@ export const SCORE_CARDS: Record<string, ScoreCardDef> = {
     { id: "blight", label: "Blight remaining" },
     { id: "fear", label: "Fear level", min: 0, max: 3 },
   ]),
-  "224517": points("Brass: Birmingham — income/VP from network, industry, and beer. Highest wins.", [vp]),
+  "224517": points(
+    "Brass: Birmingham — income/VP from network, industry, and beer. Highest wins.",
+    [vp],
+  ),
   "233078": points("Twilight Imperium: first to 10 VP on the public track.", [vp]),
-  "31260": points("Agricola: family, fields, pastures, animals, and improvements minus begging.", [total]),
+  "31260": points("Agricola: family, fields, pastures, animals, and improvements minus begging.", [
+    total,
+  ]),
   "148228": race("First to 15 prestige points from nobles and development cards.", 15, [
     { id: "cards", label: "Development cards" },
     { id: "nobles", label: "Nobles" },
@@ -159,17 +178,26 @@ export const SCORE_CARDS: Record<string, ScoreCardDef> = {
     { id: "r3", label: "Round 3" },
     { id: "pudding", label: "Pudding bonus" },
   ]),
-  "277085": roundWins("Love Letter: most favor tokens. Target depends on player count (often 3–7).", 4),
-  "41114": team("Resistance: team win after three successful or failed missions.", ["Resistance", "Spies"]),
-  "188834": team("Secret Hitler: Liberals win by enacting 5 liberal policies or killing Hitler. Fascists win by 6 fascist policies or electing Hitler after 3.", [
-    "Liberals",
-    "Fascists",
+  "277085": roundWins(
+    "Love Letter: most favor tokens. Target depends on player count (often 3–7).",
+    4,
+  ),
+  "41114": team("Resistance: team win after three successful or failed missions.", [
+    "Resistance",
+    "Spies",
   ]),
+  "188834": team(
+    "Secret Hitler: Liberals win by enacting 5 liberal policies or killing Hitler. Fascists win by 6 fascist policies or electing Hitler after 3.",
+    ["Liberals", "Fascists"],
+  ),
   "172225": last("Exploding Kittens: last player who hasn't exploded."),
   "254640": coop("Just One: guess 13 mystery words. Score is how many you got.", [
     { id: "guessed", label: "Words guessed", min: 0, max: 13 },
   ]),
-  "262543": team("Wavelength: teams score 2/3/4 for landing near the target. Play to an agreed total.", ["Team A", "Team B"]),
+  "262543": team(
+    "Wavelength: teams score 2/3/4 for landing near the target. Play to an agreed total.",
+    ["Team A", "Team B"],
+  ),
   "244992": coop("The Mind: climb levels together. Enter the highest level you cleared.", [
     { id: "level", label: "Level reached" },
     { id: "lives", label: "Lives left" },
@@ -190,7 +218,9 @@ export const SCORE_CARDS: Record<string, ScoreCardDef> = {
   ]),
   "199792": points("Everdell: point tokens, cards in your city, and events.", [total]),
   "237182": race("Root: first faction to 30 VP (or a dominance win — pick that player).", 30, [vp]),
-  "342942": points("Ark Nova: conservation and appeal tracks. Enter the published final score.", [total]),
+  "342942": points("Ark Nova: conservation and appeal tracks. Enter the published final score.", [
+    total,
+  ]),
   "316554": race("Dune: Imperium — first to 10 VP on the influence/combat track.", 10, [vp]),
   "312484": points("Arnak: idols, research, cards, guardians, and the temple.", [total]),
   "244521": points("The Quacks of Quedlinburg: highest droplet value after nine rounds.", [
@@ -206,18 +236,24 @@ export const SCORE_CARDS: Record<string, ScoreCardDef> = {
   "366013": place("Heat: Pedal to the Metal — finishing order after the last lap."),
   "2655": result("Hive: you win when the opponent's queen is surrounded."),
   "171": result("Chess: checkmate, resignation, or draw."),
-  "194655": result("Santorini: win by standing on a level-3 building, or by blocking the opponent."),
+  "194655": result(
+    "Santorini: win by standing on a level-3 building, or by blocking the opponent.",
+  ),
   "160477": result("Onitama: capture the opposing master, or move your master into their shrine."),
   "131357": last("Coup: last player with influence remaining."),
   "1406": last("Monopoly: last player not bankrupt (or most assets if you call it)."),
-  "2223": points("Uno: winner of a hand scores the leftover cards in everyone else's hands. Play to 500, or log this hand.", [
-    { id: "hand", label: "Points this hand" },
-  ]),
+  "2223": points(
+    "Uno: winner of a hand scores the leftover cards in everyone else's hands. Play to 500, or log this hand.",
+    [{ id: "hand", label: "Points this hand" }],
+  ),
   "1269": last("Stockpile: first to empty their stock pile. Optional: play several rounds to 500."),
-  "1258": points("Phase 10: first through all ten phases. If it's close, lowest leftover card points wins.", [
-    { id: "phase", label: "Phase reached", min: 0, max: 10 },
-    { id: "left", label: "Leftover card points" },
-  ]),
+  "1258": points(
+    "Phase 10: first through all ten phases. If it's close, lowest leftover card points wins.",
+    [
+      { id: "phase", label: "Phase reached", min: 0, max: 10 },
+      { id: "left", label: "Leftover card points" },
+    ],
+  ),
   "22664": points("Phase 10 Masters: same ten-phase race, leftover cards as a tie-break.", [
     { id: "phase", label: "Phase reached", min: 0, max: 10 },
     { id: "left", label: "Leftover card points" },
@@ -230,9 +266,10 @@ export const SCORE_CARDS: Record<string, ScoreCardDef> = {
     { id: "phase", label: "Phase reached", min: 0, max: 10 },
     { id: "left", label: "Leftover" },
   ]),
-  "271460": points("UNO Flip!: leftover cards in everyone else's hands. Dark-side cards count extra if that's your house rule.", [
-    { id: "hand", label: "Points this hand" },
-  ]),
+  "271460": points(
+    "UNO Flip!: leftover cards in everyone else's hands. Dark-side cards count extra if that's your house rule.",
+    [{ id: "hand", label: "Points this hand" }],
+  ),
   "2818": points("UNO Attack!: first out scores leftover cards. Launcher cards count as drawn.", [
     { id: "hand", label: "Points this hand" },
   ]),
@@ -255,9 +292,10 @@ export const SCORE_CARDS: Record<string, ScoreCardDef> = {
   "380300": points("UNO Flex!: leftover cards this hand.", [
     { id: "hand", label: "Points this hand" },
   ]),
-  "343122": points("Triple Play: leftover cards. Dumping the tray is a penalty if you house-rule it.", [
-    { id: "hand", label: "Points this hand" },
-  ]),
+  "343122": points(
+    "Triple Play: leftover cards. Dumping the tray is a penalty if you house-rule it.",
+    [{ id: "hand", label: "Points this hand" }],
+  ),
   "372973": points("UNO Party!: leftover cards. Sixteen people, same 500-point pad.", [
     { id: "hand", label: "Points this hand" },
   ]),
@@ -285,7 +323,11 @@ export const SCORE_CARDS: Record<string, ScoreCardDef> = {
   ]),
   "5048": place("Candy Land: first to the castle. Enter finish order."),
   "1111": team("Taboo: teams score 1 per guessed word in the round.", ["Team A", "Team B"]),
-  "21790": race("Crokinole: 20-point rounds, first to 100 (or highest after an even number of rounds).", 100, [total]),
+  "21790": race(
+    "Crokinole: 20-point rounds, first to 100 (or highest after an even number of rounds).",
+    100,
+    [total],
+  ),
   "50": points("Lost Cities: expedition totals (can be negative) plus bonuses.", [total]),
   "54043": roundWins("Jaipur: first to two seals of excellence.", 2),
   "2653": points("Survive: points for people (and treasure) you got off the island.", [
@@ -299,12 +341,15 @@ export const SCORE_CARDS: Record<string, ScoreCardDef> = {
     { id: "chips", label: "VP chips" },
     { id: "buildings", label: "Buildings" },
   ]),
-  "199561": points("Sagrada: public goals, private color, row/column bonuses, minus leftover dice.", [
-    { id: "public", label: "Public goals" },
-    { id: "private", label: "Private goal" },
-    { id: "rows", label: "Row / color bonuses" },
-    { id: "left", label: "Leftover dice (penalty)" },
-  ]),
+  "199561": points(
+    "Sagrada: public goals, private color, row/column bonuses, minus leftover dice.",
+    [
+      { id: "public", label: "Public goals" },
+      { id: "private", label: "Private goal" },
+      { id: "rows", label: "Row / color bonuses" },
+      { id: "left", label: "Leftover dice (penalty)" },
+    ],
+  ),
   "263918": points("Cartographers: four seasons scored from edicts. Highest total.", [
     { id: "s1", label: "Spring" },
     { id: "s2", label: "Summer" },
@@ -313,15 +358,25 @@ export const SCORE_CARDS: Record<string, ScoreCardDef> = {
   ]),
   "170216": points("Blood Rage: quests, pillage, Valhalla, and clan stats.", [total]),
   "205597": points("Rising Sun: victory points from battles, territories, and winter.", [vp]),
-  "242302": points("That's Pretty Clever!: all four dice-combo boards, plus the silver/gold extras.", [total]),
-  "41": points("Can't Stop: claimed columns. Highest total of closed numbers, or last to bust out — enter column points.", [
-    { id: "columns", label: "Columns claimed" },
-  ]),
-  "811": points("Rummikub: winner scores the leftover tiles in everyone else's racks (as a positive).", [total]),
-  "2453": points("Blokus: 89 minus remaining squares. Bonus +15 if you played everything, +5 extra if last piece was the 1.", [
-    { id: "remaining", label: "Squares left (penalty)" },
-    { id: "bonus", label: "Clear bonus", hint: "0, 15, or 20" },
-  ]),
+  "242302": points(
+    "That's Pretty Clever!: all four dice-combo boards, plus the silver/gold extras.",
+    [total],
+  ),
+  "41": points(
+    "Can't Stop: claimed columns. Highest total of closed numbers, or last to bust out — enter column points.",
+    [{ id: "columns", label: "Columns claimed" }],
+  ),
+  "811": points(
+    "Rummikub: winner scores the leftover tiles in everyone else's racks (as a positive).",
+    [total],
+  ),
+  "2453": points(
+    "Blokus: 89 minus remaining squares. Bonus +15 if you played everything, +5 extra if last piece was the 1.",
+    [
+      { id: "remaining", label: "Squares left (penalty)" },
+      { id: "bonus", label: "Clear bonus", hint: "0, 15, or 20" },
+    ],
+  ),
   "25669": points("Qwirkle: 1 per tile in each line you extend, +6 for a Qwirkle of six.", [total]),
   "1294": result("Clue: first correct accusation wins."),
   "1293": points("Boggle: word lengths 3=1, 4=1, 5=2, 6=3, 7=5, 8+=11.", [total]),
@@ -353,7 +408,10 @@ export const SCORE_CARDS: Record<string, ScoreCardDef> = {
   "4118": points("The Game of Life: most money at Career Day / retirement.", [
     { id: "money", label: "Money ($k)" },
   ]),
-  "157969": points("Sheriff of Nottingham: gold value of legal (and successfully smuggled) goods.", [total]),
+  "157969": points(
+    "Sheriff of Nottingham: gold value of legal (and successfully smuggled) goods.",
+    [total],
+  ),
   "181304": coop("Mysterium: psychics + ghost score from the clock and recovered suspects.", [
     { id: "score", label: "Group score" },
   ]),
@@ -362,17 +420,22 @@ export const SCORE_CARDS: Record<string, ScoreCardDef> = {
     "Murderer",
   ]),
   "217372": place("The Quest for El Dorado: first to the golden temple. Enter finish order."),
-  "266083": points("Isle of Cats: rooms, lessons, families, minus rats and leftover baskets.", [total]),
+  "266083": points("Isle of Cats: rooms, lessons, families, minus rats and leftover baskets.", [
+    total,
+  ]),
   "281555": points("The King Is Dead: influence cubes in the controlling nations.", [total]),
   "169255": coop("The Grizzled: the squad survives the war, or it doesn't.", []),
   "164153": last("Star Realms: reduce the opponent's authority to 0. Last with authority wins."),
   "265402": coop("Final Girl: the heroine lives and the killer is stopped.", [
     { id: "health", label: "Health left" },
   ]),
-  "414317": points("Harmonies: animals (if their habitat is complete) + trees, mountains, fields, buildings.", [
-    { id: "animals", label: "Animals" },
-    { id: "nature", label: "Nature / terrain" },
-  ]),
+  "414317": points(
+    "Harmonies: animals (if their habitat is complete) + trees, mountains, fields, buildings.",
+    [
+      { id: "animals", label: "Animals" },
+      { id: "nature", label: "Nature / terrain" },
+    ],
+  ),
   "366161": points("Forest Shuffle: trees and forest cards, minus leftover in hand.", [total]),
   "385565": points("Faraway: regions scored in reverse order, plus sanctuaries.", [total]),
   "359871": points("The White Castle: coins, seals, and decree points.", [total]),
@@ -393,11 +456,14 @@ export const SCORE_CARDS: Record<string, ScoreCardDef> = {
   "177678": points("Ice Cool: fish caught this round, play several classrooms.", [
     { id: "fish", label: "Fish" },
   ]),
-  "37111": team("Battlestar Galactica: humans jump home, or Cylons destroy the fleet.", ["Humans", "Cylons"]),
-  "175921": points("Food Chain Magnate: cash is the score.", [
-    { id: "cash", label: "Money" },
+  "37111": team("Battlestar Galactica: humans jump home, or Cylons destroy the fleet.", [
+    "Humans",
+    "Cylons",
   ]),
-  "367041": points("Guild of Merchant Explorers: map scoring from coins, cities, and landmarks.", [total]),
+  "175921": points("Food Chain Magnate: cash is the score.", [{ id: "cash", label: "Money" }]),
+  "367041": points("Guild of Merchant Explorers: map scoring from coins, cities, and landmarks.", [
+    total,
+  ]),
   "28143": points("Race for the Galaxy: VP chips + card VP + bonuses.", [
     { id: "chips", label: "VP chips" },
     { id: "cards", label: "Cards" },
@@ -413,7 +479,7 @@ export function inferScoreCard(game: Game): ScoreCardDef {
   const cats = game.categories.join(" ").toLowerCase();
   const mech = game.mechanics.join(" ").toLowerCase();
   const hay = `${cats} ${mech} ${game.name.toLowerCase()}`;
-  if (/cooperative|co-op|coop/.test(hay) || /legacy/.test(hay) && /cooperative/.test(cats)) {
+  if (/cooperative|co-op|coop/.test(hay) || (/legacy/.test(hay) && /cooperative/.test(cats))) {
     return coop("Win or lose together. Log the attempt.", [{ id: "score", label: "Group score" }]);
   }
   if (/hidden roles|negotiation|spies|political/.test(hay) && /party|bluffing/.test(hay)) {
@@ -440,7 +506,14 @@ export function fieldTotal(def: ScoreCardDef, values: Record<string, number>): n
   let sum = 0;
   for (const f of def.fields) {
     const n = Number(values[f.id] ?? 0);
-    if (f.id === "failed" || f.id === "floor" || f.id === "empty" || f.id === "left" || f.id === "rats" || f.id === "remaining") {
+    if (
+      f.id === "failed" ||
+      f.id === "floor" ||
+      f.id === "empty" ||
+      f.id === "left" ||
+      f.id === "rats" ||
+      f.id === "remaining"
+    ) {
       sum -= Math.abs(n);
     } else if (f.id === "phase") {
       sum += n * 100;
@@ -500,14 +573,18 @@ export function resolveWinners(
   }
   if (def.kind === "place") {
     const best = Math.min(...session.scores.map((s) => s.place ?? s.values.place ?? 99));
-    return session.scores.filter((s) => (s.place ?? s.values.place) === best).map((s) => s.playerId);
+    return session.scores
+      .filter((s) => (s.place ?? s.values.place) === best)
+      .map((s) => s.playerId);
   }
   const totals = session.scores.map((s) => ({
     id: s.playerId,
     n: fieldTotal(def, s.values),
   }));
   if (!totals.length) return [];
-  const best = def.lowerIsBetter ? Math.min(...totals.map((t) => t.n)) : Math.max(...totals.map((t) => t.n));
+  const best = def.lowerIsBetter
+    ? Math.min(...totals.map((t) => t.n))
+    : Math.max(...totals.map((t) => t.n));
   if (def.kind === "race" && def.target != null && best < def.target) {
     /* nobody hit the target — still crown the leader */
   }
@@ -534,4 +611,55 @@ export function lifetimeStats(
     }
   }
   return { wins, games, coopWins, winRate: games ? wins / games : 0 };
+}
+
+/** Validate new sessions before saving; do not rewrite historical outcomes. */
+export function scoreDraftError(
+  def: ScoreCardDef,
+  game: Pick<Game, "players">,
+  session: Pick<ScoreSession, "scores" | "coopWon" | "winningTeam" | "draw" | "shared">,
+): string | null {
+  const scores = session.scores;
+  if (scores.length < game.players.min || scores.length > game.players.max)
+    return `Select ${game.players.min}–${game.players.max} players for this game.`;
+  if (new Set(scores.map((s) => s.playerId)).size !== scores.length)
+    return "Select distinct players.";
+  const valid = (value: number | undefined, field: ScoreField) =>
+    typeof value === "number" &&
+    Number.isFinite(value) &&
+    (field.min === undefined || value >= field.min) &&
+    (field.max === undefined || value <= field.max) &&
+    Math.abs(
+      (value - (field.min ?? 0)) / (field.step ?? 1) -
+        Math.round((value - (field.min ?? 0)) / (field.step ?? 1)),
+    ) < 1e-8;
+  if (def.kind === "coop") {
+    if (typeof session.coopWon !== "boolean") return "Choose whether the table won or lost.";
+    for (const field of def.sharedFields ?? []) {
+      const value = session.shared[field.id];
+      if (value !== undefined && !valid(value, field)) return `Enter a valid ${field.label}.`;
+    }
+  } else if (def.kind === "team") {
+    const names = def.teamNames ?? ["A", "B"];
+    if (scores.some((s) => !s.team || !names.includes(s.team)))
+      return "Assign every player to a side.";
+    if (new Set(scores.map((s) => s.team)).size < 2) return "Seat players on at least two sides.";
+    if (!session.draw && !scores.some((s) => s.team === session.winningTeam))
+      return "Choose a winning side.";
+  } else if (def.kind === "last" || def.kind === "result") {
+    if (!session.draw && scores.filter((s) => s.won).length !== 1)
+      return "Choose a winner or a draw.";
+  } else if (def.kind === "place") {
+    if (scores.some((s) => !Number.isInteger(s.place) || s.place! < 1 || s.place! > scores.length))
+      return "Enter a valid finishing place for every player.";
+    if (!scores.some((s) => s.place === 1)) return "Enter a first-place finisher.";
+  } else {
+    for (const score of scores) {
+      for (const field of def.fields) {
+        if (!valid(score.values[field.id], field))
+          return `Enter every score, including zero, for ${field.label}.`;
+      }
+    }
+  }
+  return null;
 }

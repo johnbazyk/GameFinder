@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Check, ExternalLink } from "lucide-react";
+import { ExternalLink, LockKeyhole } from "lucide-react";
 import type { Game, MatchLabel, ScoredGame } from "@/lib/types";
 import { displayedMatchReason, unmetVibeLabels } from "@/lib/application-ratings";
 import { formatAge, formatPlaytime, formatPlayers } from "@/lib/scoring";
@@ -49,6 +49,7 @@ export function MatchCard({
       ? unmetVibeLabels(game, game.ratingContext)
       : null;
   const ready = useAppStore((s) => s.entitlementReady);
+  const premium = useAppStore((s) => s.entitlementReady && s.isPremium);
   const addOwned = useAppStore((s) => s.addOwned);
   const amazonOn = useFlag("amazon_cta");
 
@@ -60,8 +61,9 @@ export function MatchCard({
           {showMatch ? (
             game.ratingContext ? (
               <span className="text-xs font-semibold">
-                {game.matchLabel === "closest" ? "Closest available" : "Matches selected filters"} ·{" "}
-                {game.ratingContext.ratingMode === "reviewed" ? "Reviewed" : "Beta"}
+                {game.matchLabel === "closest"
+                  ? "Closest available match"
+                  : "Matches your preferences"}
               </span>
             ) : (
               <MatchLabelChip label={game.matchLabel} />
@@ -70,32 +72,28 @@ export function MatchCard({
           <h3 className="mt-1 font-display text-xl leading-tight">{game.name}</h3>
           <p className="mt-1 text-sm text-muted-foreground">
             {formatPlayers(game)} players · {formatPlaytime(game)} · {formatAge(game)}
-            {game.owned ? (
-              <span className="ml-2 inline-flex items-center gap-1 font-semibold text-moss">
-                <Check className="size-3.5" /> in your vault
-              </span>
-            ) : null}
           </p>
           {reason && <p className="mt-3 text-sm leading-relaxed text-foreground/90">{reason}</p>}
           {gaps && (gaps.below.length > 0 || gaps.unknown.length > 0) && (
             <p className="mt-1 text-xs text-muted-foreground">
               {gaps.below.length > 0 &&
-                `Below selected Vibe threshold: ${gaps.below.map((v) => VIBE_META[v].label).join(", ")}.`}
+                `Less of your selected Vibes: ${gaps.below.map((v) => VIBE_META[v].label).join(", ")}.`}
               {gaps.unknown.length > 0 &&
-                ` Not assessed: ${gaps.unknown.map((v) => VIBE_META[v].label).join(", ")}.`}
+                ` Not yet assessed: ${gaps.unknown.map((v) => VIBE_META[v].label).join(", ")}.`}
             </p>
           )}
         </div>
       </Link>
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <Button asChild size="sm" variant="secondary">
+        <Button asChild className="min-h-11 flex-1" variant="primary">
           <Link to="/game/$id" params={{ id: game.bggId }}>
-            View game
+            View Game
           </Link>
         </Button>
-        <Button asChild size="sm" variant="ghost">
+        <Button asChild className="min-h-11 flex-1" variant="outline">
           <Link to="/game/$id/teach" params={{ id: game.bggId }}>
-            Teach me
+            {!premium && <LockKeyhole aria-hidden="true" className="size-4" />}
+            Teach Me{premium ? "" : " · Premium"}
           </Link>
         </Button>
         {discover && !game.owned && amazonOn ? (
@@ -103,7 +101,7 @@ export function MatchCard({
             href={amazonSearchUrl(game.name)}
             target="_blank"
             rel="noreferrer sponsored"
-            className="inline-flex h-9 items-center gap-1 rounded-[10px] px-3 text-sm font-semibold text-sky"
+            className="inline-flex min-h-11 items-center gap-1 rounded-[10px] px-3 text-sm font-semibold text-sky"
           >
             Buy on Amazon
             <ExternalLink className="size-3.5" />

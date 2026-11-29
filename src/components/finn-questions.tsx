@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { Mic, Square } from "lucide-react";
+import { Mic, Square, Volume2 } from "lucide-react";
 import {
   askFinn,
   hearFinn,
@@ -47,6 +47,7 @@ export function FinnQuestions({
   onAsk(): void;
 }) {
   const [question, setQuestion] = useState("");
+  const [asked, setAsked] = useState("");
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [message, setMessage] = useState("");
   const [phase, setPhase] = useState<"idle" | "starting" | "listening" | "busy">("idle");
@@ -96,6 +97,7 @@ export function FinnQuestions({
     if (!text || text.length > 1600 || ambiguous || submitted.current || !active.current) return;
     submitted.current = true;
     setQuestion(text);
+    setAsked(text);
     setMessage("");
     setAnswer(null);
     setPhase("busy");
@@ -280,12 +282,34 @@ export function FinnQuestions({
             )}
           </button>
           <span className="text-sm font-semibold">
-            {phase === "listening" ? "Listening · tap to send" : "Tap to ask"}
+            {phase === "listening"
+              ? "Listening · tap to send"
+              : phase === "starting"
+                ? "Opening microphone…"
+                : phase === "busy"
+                  ? "Checking your question…"
+                  : "Tap to ask"}
           </span>
         </div>
       )}
+      {guide && (
+        <div className="flex flex-wrap gap-2" aria-label="Suggested rules questions">
+          {["How do I set up?", "What do I do on my turn?", "How do I win?", "How do I score?"].map(
+            (prompt) => (
+              <Button
+                key={prompt}
+                variant="outline"
+                disabled={phase !== "idle"}
+                onClick={() => void ask(prompt)}
+              >
+                {prompt}
+              </Button>
+            ),
+          )}
+        </div>
+      )}
       <form
-        className="mx-auto flex max-w-lg gap-2"
+        className="mx-auto flex max-w-lg flex-col gap-2 sm:flex-row"
         onSubmit={(event) => {
           event.preventDefault();
           void ask(question);
@@ -311,17 +335,18 @@ export function FinnQuestions({
         {message && <p>{message}</p>}
         {answer && (
           <div className="space-y-2 rounded-card bg-card p-4">
+            <p className="text-xs font-semibold text-muted-foreground">Your question: {asked}</p>
             {answer.label && <p className="font-semibold">{answer.label}</p>}
             <p>{answer.text}</p>
             {answer.audio && (
               <button
                 type="button"
-                className="font-semibold text-sky"
+                className="flex min-h-11 items-center gap-2 font-semibold text-sky"
                 onClick={() =>
                   void answerAudio.current?.play().catch(() => setMessage("Audio couldn’t play."))
                 }
               >
-                Hear answer
+                <Volume2 aria-hidden="true" className="size-4" /> Hear answer
               </button>
             )}
           </div>

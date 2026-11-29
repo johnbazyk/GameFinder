@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { listHousehold, type HouseholdPerson } from "@/lib/social";
+import { MAX_PLAYER_COUNT } from "@/lib/types";
 import { useAppStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -13,7 +14,7 @@ export function PlayersTonight() {
   const { user } = useCurrentUserState();
   const userId = user?.id;
   const players = useAppStore((s) => s.tablePlayers);
-  const addPlayer = useAppStore((s) => s.addPlayer);
+  const owner = useAppStore((s) => s.vaultOwnerId);
   const ensurePlayer = useAppStore((s) => s.ensurePlayer);
   const lastPlayerIds = useAppStore((s) => s.lastPlayerIds);
   const setLastPlayerIds = useAppStore((s) => s.setLastPlayerIds);
@@ -22,26 +23,31 @@ export function PlayersTonight() {
   const [open, setOpen] = useState(false);
   const [house, setHouse] = useState<HouseholdPerson[]>([]);
 
-  const seated = lastPlayerIds.filter((id) => players.some((p) => p.id === id));
+  const seated = [...new Set(lastPlayerIds.filter((id) => players.some((p) => p.id === id)))];
 
   useEffect(() => {
+    setHouse([]);
     if (!userId) return;
+    let active = true;
     void listHousehold()
       .then((people) => {
+        if (!active || useAppStore.getState().vaultOwnerId !== owner) return;
         setHouse(people);
         for (const p of people) {
-          ensurePlayer({
-            id: `u:${p.userId}`,
-            name: p.displayName,
-            color: p.pieceColor,
-          });
+          ensurePlayer({ id: `u:${p.userId}`, name: p.displayName, color: p.pieceColor });
         }
       })
-      .catch(() => setHouse([]));
-  }, [userId, ensurePlayer]);
+      .catch(() => {
+        if (active) setHouse([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [userId, owner, ensurePlayer]);
 
   function seat(ids: string[]) {
-    setLastPlayerIds(ids);
+    const saved = new Set(useAppStore.getState().tablePlayers.map((p) => p.id));
+    setLastPlayerIds([...new Set(ids)].filter((id) => saved.has(id)));
   }
 
   function toggle(id: string) {
@@ -49,26 +55,9 @@ export function PlayersTonight() {
   }
 
   function pick(label: string, id?: string) {
-    const pid = id ?? ensurePlayer({ name: label }) ?? "";
+    const pid = ensurePlayer({ id, name: label });
     if (!pid) {
-      const r = addPlayer(label);
-      if (r === "dup") {
-        const hit = useAppStore.getState().tablePlayers.find(
-          (p) => p.name.toLowerCase() === label.trim().toLowerCase(),
-        );
-        if (hit) {
-          if (!seated.includes(hit.id)) seat([...seated, hit.id]);
-          setName("");
-          setOpen(false);
-        }
-        return;
-      }
-      if (r === "limit") toast("Sixteen is enough names for one house");
-      if (r === "empty") return;
-      const added = useAppStore.getState().tablePlayers.at(-1);
-      if (added) seat([...seated, added.id]);
-      setName("");
-      setOpen(false);
+      toast("Your saved roster holds up to 16 players.");
       return;
     }
     if (!seated.includes(pid)) seat([...seated, pid]);
@@ -91,12 +80,16 @@ export function PlayersTonight() {
   const suggestions = useMemo(() => {
     const fromHouse = house.map((p) => {
       const id =
-        players.find((x) => x.id === `u:${p.userId}` || x.name.toLowerCase() === p.displayName.toLowerCase())
-          ?.id ?? `u:${p.userId}`;
+        players.find(
+          (x) => x.id === `u:${p.userId}` || x.name.toLowerCase() === p.displayName.toLowerCase(),
+        )?.id ?? `u:${p.userId}`;
       return { id, name: p.displayName };
     });
     const extra = players
-      .filter((p) => !fromHouse.some((h) => h.id === p.id || h.name.toLowerCase() === p.name.toLowerCase()))
+      .filter(
+        (p) =>
+          !fromHouse.some((h) => h.id === p.id || h.name.toLowerCase() === p.name.toLowerCase()),
+      )
       .map((p) => ({ id: p.id, name: p.name }));
     const all = [...fromHouse, ...extra];
     const unique = all.filter(
@@ -110,9 +103,26 @@ export function PlayersTonight() {
 
   return (
     <section className="anim-rise mt-6 text-left">
-      <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-fox">
-        Players Tonight
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-display text-xl">Saved players</h2>
+        <span role="status" className="text-sm font-semibold text-muted-foreground">
+          {seated.length} selected
+        </span>
+      </div>
+      {players.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="ghost"
+            disabled={seated.length === players.length}
+            onClick={() => seat(players.map((p) => p.id))}
+          >
+            Select all
+          </Button>
+          <Button variant="ghost" disabled={!seated.length} onClick={() => seat([])}>
+            Clear selection
+          </Button>
+        </div>
+      )}
       {players.length ? (
         <div className="mt-2 flex flex-wrap gap-2">
           {players.map((p) => {
@@ -121,6 +131,7 @@ export function PlayersTonight() {
               <button
                 key={p.id}
                 type="button"
+                aria-pressed={on}
                 onClick={() => toggle(p.id)}
                 className={cn(
                   "inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-sm font-semibold",
@@ -129,6 +140,7 @@ export function PlayersTonight() {
               >
                 <span className="size-2.5 rounded-full" style={{ background: p.color }} />
                 {p.name}
+                {on && <Check aria-hidden="true" className="size-4 shrink-0" />}
               </button>
             );
           })}
@@ -160,9 +172,17 @@ export function PlayersTonight() {
           autoComplete="off"
           className="min-h-11 flex-1 rounded-card border border-border bg-card px-3 text-sm"
           aria-label="Add a player"
-          aria-autocomplete="list"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setOpen(false);
+          }}
         />
-        <Button type="submit" variant="secondary" className="min-h-11 px-3" aria-label="Add">
+        <Button
+          type="submit"
+          variant="secondary"
+          className="min-h-11 px-3"
+          aria-label="Add"
+          disabled={!name.trim()}
+        >
           <Plus className="size-4" />
         </Button>
         {open && suggestions.length ? (
@@ -182,16 +202,23 @@ export function PlayersTonight() {
           </ul>
         ) : null}
       </form>
+      {seated.length > MAX_PLAYER_COUNT && (
+        <p className="mt-3 text-sm text-muted-foreground">
+          Find a Game uses its existing 13+ group-size filter. Check the recommended game’s actual
+          maximum for your {seated.length} players.
+        </p>
+      )}
       {seated.length ? (
         <Button
-          className="mt-3"
-          variant="secondary"
+          className="mt-4 h-auto min-h-12 w-full whitespace-normal py-3"
+          variant="primary"
           onClick={() => {
-            setWizard({ players: seated.length });
+            setWizard({ players: Math.min(MAX_PLAYER_COUNT, seated.length) });
             void navigate({ to: "/wizard" });
           }}
         >
-          Use {seated.length} player{seated.length === 1 ? "" : "s"} for Find a Game
+          Use {seated.length >= MAX_PLAYER_COUNT ? "13+" : seated.length} player
+          {seated.length === 1 ? "" : "s"} for Find a Game
         </Button>
       ) : null}
     </section>

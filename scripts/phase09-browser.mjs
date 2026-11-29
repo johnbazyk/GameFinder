@@ -31,7 +31,7 @@ try {
   await page.getByRole("button", { name: "More players" }).click();
   await page.getByRole("button", { name: "More players" }).click();
   assert.equal(await rec.getByRole("listitem").count(), 3);
-  await page.getByRole("button", { name: "Browse all matches" }).click();
+  await page.getByRole("button", { name: "View All Matches" }).click();
   const all = page.getByRole("list", { name: "Catalog matches" });
   await all.waitFor();
   assert.ok((await all.getByRole("listitem").count()) > 3);
@@ -59,7 +59,7 @@ try {
   await input.fill("a");
   assert.ok((await dialog.getByRole("button", { name: /Details for/ }).count()) > 20);
   assert.ok(await input.evaluate((el) => parseFloat(getComputedStyle(el).fontSize) >= 16));
-  assert.equal(await input.evaluate((el) => getComputedStyle(el).touchAction), "manipulation");
+  assert.equal(await input.evaluate((el) => getComputedStyle(el).touchAction), "pan-x pan-y");
   assert.ok(await page.evaluate(() => Math.abs(visualViewport.scale - 1) < 0.02));
   console.log("PASS complete Vault search, 16px field, no forced focus and touch policy");
   for (const width of [320, 390]) {

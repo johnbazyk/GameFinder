@@ -89,7 +89,7 @@ try {
   await page.getByRole("button", { name: "Surprise Me", exact: true }).click();
   const a = (await state()).lastSurpriseId;
   assert.ok((await state()).owned.includes(a));
-  await page.getByRole("button", { name: "Surprise me again", exact: true }).click();
+  await page.getByRole("button", { name: "Surprise Me Again", exact: true }).click();
   const b = (await state()).lastSurpriseId;
   assert.ok((await state()).owned.includes(b));
   assert.notEqual(a, b);

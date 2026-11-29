@@ -16,16 +16,19 @@ import { Button } from "./ui/button";
 import { GameCharacterDetails } from "./game-character-details";
 import { getGame } from "@/lib/scoring";
 import { DEFAULT_WIZARD } from "@/lib/store";
+import type { TaskProgress } from "@/lib/task-progress";
 import { FinnProcessing } from "./finn-processing";
 import { AddGameDialog } from "./add-game-dialog";
 
 export function ScanGames({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const returnFocus = useRef<HTMLElement | null>(null);
   const camera = useRef<HTMLInputElement>(null);
   const gallery = useRef<HTMLInputElement>(null);
   const request = useRef<AbortController | null>(null);
   const stopLocal = useRef<(() => void) | null>(null);
   const [rows, setRows] = useState<ScanRow[]>([]);
   const [progress, setProgress] = useState("");
+  const [work, setWork] = useState<TaskProgress>();
   const [message, setMessage] = useState("");
   const [report, setReport] = useState("");
   const diagnostics = import.meta.env.DEV;
@@ -61,6 +64,7 @@ export function ScanGames({ open, onClose }: { open: boolean; onClose: () => voi
     request.current = null;
     stopLocal.current = null;
     setProgress("");
+    setWork(undefined);
     setMessage("");
     setReport("");
     setRows([]);
@@ -78,6 +82,7 @@ export function ScanGames({ open, onClose }: { open: boolean; onClose: () => voi
     );
     // Cancellation may happen while the browser is still decoding a file.
     void cancelled.catch(() => {});
+    setWork({ completed: 0, total: files.length * 3 });
     let unopened = 0;
     let unavailable = 0;
     let partial = 0;
@@ -86,6 +91,7 @@ export function ScanGames({ open, onClose }: { open: boolean; onClose: () => voi
     try {
       for (let index = 0; index < files.length; index++) {
         signal.throwIfAborted();
+        setWork({ completed: index * 3, total: files.length * 3 });
         setProgress(`Reading photo ${index + 1} of ${files.length}…`);
         const file = files[index];
         const passes: string[] = [];
@@ -100,8 +106,10 @@ export function ScanGames({ open, onClose }: { open: boolean; onClose: () => voi
         if (!photo) {
           if (diagnostics && !signal.aborted) setReport("Photo could not be opened.");
           unopened++;
+          setWork({ completed: (index + 1) * 3, total: files.length * 3 });
           continue;
         }
+        setWork({ completed: index * 3 + 1, total: files.length * 3 });
         const dimensions = photo.width + " × " + photo.height;
         const barcodeTask = readLocalBarcodes(photo, signal);
 
@@ -202,6 +210,7 @@ export function ScanGames({ open, onClose }: { open: boolean; onClose: () => voi
           photo.width = photo.height = 0;
         });
         signal.throwIfAborted();
+        setWork({ completed: index * 3 + 2, total: files.length * 3 });
         const printedHits = barcodeHits([...printedCodes]);
         if (diagnostics) {
           const names = (items: ScanHit[]) => items.map((hit) => hit.name).join(", ") || "none";
@@ -251,6 +260,7 @@ export function ScanGames({ open, onClose }: { open: boolean; onClose: () => voi
         } else {
           empty++;
         }
+        setWork({ completed: (index + 1) * 3, total: files.length * 3 });
       }
       signal.throwIfAborted();
       setMessage(
@@ -277,6 +287,7 @@ export function ScanGames({ open, onClose }: { open: boolean; onClose: () => voi
       if (request.current === controller) {
         request.current = null;
         setProgress("");
+        setWork(undefined);
       }
     }
   }
@@ -331,6 +342,16 @@ export function ScanGames({ open, onClose }: { open: boolean; onClose: () => voi
           aria-label="Scan games"
           aria-describedby={undefined}
           onPointerDownOutside={(event) => event.preventDefault()}
+          onOpenAutoFocus={() => {
+            returnFocus.current =
+              document.activeElement instanceof HTMLElement ? document.activeElement : null;
+          }}
+          onCloseAutoFocus={(event) => {
+            if (returnFocus.current?.isConnected) {
+              event.preventDefault();
+              returnFocus.current.focus({ preventScroll: true });
+            }
+          }}
           className="app-bottom-sheet fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[92dvh] w-full max-w-lg flex-col gap-3 rounded-t-2xl bg-background p-4 shadow-lift sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 sm:rounded-2xl"
         >
           <header className="flex items-center justify-between">
@@ -340,7 +361,7 @@ export function ScanGames({ open, onClose }: { open: boolean; onClose: () => voi
             <button
               onClick={close}
               aria-label="Close scanner"
-              className="grid size-10 place-items-center"
+              className="grid size-11 shrink-0 place-items-center"
             >
               <X />
             </button>
@@ -362,7 +383,11 @@ export function ScanGames({ open, onClose }: { open: boolean; onClose: () => voi
             onChange={(e) => pick(e.target)}
           />
           {progress ? (
-            <FinnProcessing title="Finn is exploring your shelf…" detail={progress} />
+            <FinnProcessing
+              title="Finn is exploring your shelf…"
+              detail={progress}
+              progress={work}
+            />
           ) : (
             <>
               {!rows.length && (
@@ -388,7 +413,7 @@ export function ScanGames({ open, onClose }: { open: boolean; onClose: () => voi
                   </span>
                 </label>
               )}
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Button
                   variant="secondary"
                   disabled={!!progress}
@@ -515,7 +540,7 @@ export function ScanGames({ open, onClose }: { open: boolean; onClose: () => voi
           <button
             type="button"
             disabled={!!progress}
-            className="text-sm font-semibold text-sky"
+            className="min-h-11 text-sm font-semibold text-sky"
             onClick={() => setManual(true)}
           >
             Search or add a missing title

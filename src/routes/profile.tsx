@@ -1,13 +1,14 @@
 import { SubscriptionTestControl } from "@/components/subscription-test-control";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { Camera, Users } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FoxAvatar } from "@/components/fox-avatar";
 import { Button } from "@/components/ui/button";
 import { ScanGames } from "@/components/scan-games";
 import { useAppStore } from "@/lib/store";
-import { GAMES } from "@/lib/catalog";
+import { getGame } from "@/lib/scoring";
+import { toast } from "sonner";
 import { FREE_VAULT_LIMIT } from "@/lib/types";
 import { useFlag } from "@/lib/flags";
 import { SignedIn, SignedOut, UserButton } from "@/lib/auth/gates";
@@ -21,6 +22,7 @@ export const Route = createFileRoute("/profile")({ component: ProfilePage });
 function ProfilePage() {
   const owned = useAppStore((s) => s.owned);
   const plays = useAppStore((s) => s.plays);
+  const customGames = useAppStore((s) => s.customGames);
   const theme = useAppStore((s) => s.theme);
   const toggleTheme = useAppStore((s) => s.toggleTheme);
   const haptics = useAppStore((s) => s.haptics);
@@ -34,20 +36,48 @@ function ProfilePage() {
   const userDisplayName = user?.displayName;
   const [scan, setScan] = useState(false);
   const [displayName, setDisplayName] = useState("");
+  const [savedName, setSavedName] = useState("");
+  const [profileLoading, setProfileLoading] = useState(Boolean(userId));
+  const [nameBusy, setNameBusy] = useState(false);
+  const [colorBusy, setColorBusy] = useState(false);
+  const nameLock = useRef(false);
+  const colorLock = useRef(false);
+  const hash = useRouterState({ select: (state) => state.location.hash });
+  const settingsRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (hash !== "settings" && hash !== "#settings") return;
+    const frame = requestAnimationFrame(() => {
+      settingsRef.current?.focus({ preventScroll: true });
+      settingsRef.current?.scrollIntoView({ block: "start" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [hash]);
   const scanOn = useFlag("scan_games");
 
   useEffect(() => {
     setDisplayName("");
+    setSavedName("");
+    setProfileLoading(Boolean(userId));
     if (!userId) return;
     let current = true;
+    const initialColor = useAppStore.getState().pieceColor;
     void getMyProfile()
       .then((p) => {
         if (!current) return;
         setDisplayName(p.displayName);
-        if (p.pieceColor) setPieceColor(p.pieceColor);
+        setSavedName(p.displayName);
+        if (p.pieceColor && useAppStore.getState().pieceColor === initialColor)
+          setPieceColor(p.pieceColor);
       })
       .catch(() => {
-        if (current) setDisplayName(userDisplayName ?? "");
+        if (current) {
+          setDisplayName(userDisplayName ?? "");
+          setSavedName(userDisplayName ?? "");
+        }
+      })
+      .finally(() => {
+        if (current) setProfileLoading(false);
       });
     return () => {
       current = false;
@@ -59,7 +89,7 @@ function ProfilePage() {
       <div className="flex flex-col items-center text-center">
         <FoxAvatar mood="profile" size="lg" />
         <h1 className="mt-3 font-display text-3xl">
-          {isPending ? "Your table" : user?.displayName || displayName || "Your table"}
+          {isPending ? "Your table" : savedName || user?.displayName || "Your table"}
         </h1>
         <p className="text-sm text-muted-foreground">
           {user
@@ -79,7 +109,7 @@ function ProfilePage() {
             </Link>
           </SignedOut>
           <SignedIn>
-            <UserButton />
+            <UserButton hideIdentity />
           </SignedIn>
         </div>
       </div>
@@ -112,21 +142,46 @@ function ProfilePage() {
           className="mt-6 flex gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            void updateMyProfile({ data: { displayName } }).then(() =>
-              setDisplayName(displayName.trim()),
-            );
+            const name = displayName.trim();
+            if (!name || name === savedName || nameLock.current || profileLoading || !userId)
+              return;
+            nameLock.current = true;
+            setNameBusy(true);
+            void updateMyProfile({ data: { displayName: name, expectedUserId: userId } })
+              .then(() => {
+                if (useAppStore.getState().vaultOwnerId !== userId) return;
+                setDisplayName(name);
+                setSavedName(name);
+                toast.success("Display name saved.");
+              })
+              .catch(() => {
+                if (useAppStore.getState().vaultOwnerId === userId)
+                  toast.error("Could not save your display name. Try again.");
+              })
+              .finally(() => {
+                nameLock.current = false;
+                setNameBusy(false);
+              });
           }}
         >
           <input
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
             maxLength={32}
+            required
+            disabled={nameBusy || profileLoading}
             aria-label="Display name"
             placeholder="Display name"
             className="min-w-0 flex-1 rounded-card bg-card px-3 py-3 text-sm shadow-card outline-none ring-fox/40 focus:ring-2"
           />
-          <Button type="submit" variant="secondary">
-            Save
+          <Button
+            type="submit"
+            variant="secondary"
+            disabled={
+              profileLoading || nameBusy || !displayName.trim() || displayName.trim() === savedName
+            }
+          >
+            {nameBusy ? "Saving…" : "Save"}
           </Button>
         </form>
       ) : null}
@@ -134,9 +189,27 @@ function ProfilePage() {
       <section className="mt-6 rounded-card bg-card p-4 shadow-card">
         <PieceSwatch
           value={pieceColor}
+          disabled={colorBusy || profileLoading}
           onChange={(hex) => {
-            setPieceColor(hex);
-            if (user) void updateMyProfile({ data: { pieceColor: hex } }).catch(() => undefined);
+            if (profileLoading || colorLock.current || hex === pieceColor) return;
+            if (!userId) {
+              setPieceColor(hex);
+              return;
+            }
+            colorLock.current = true;
+            setColorBusy(true);
+            void updateMyProfile({ data: { pieceColor: hex, expectedUserId: userId } })
+              .then(() => {
+                if (useAppStore.getState().vaultOwnerId === userId) setPieceColor(hex);
+              })
+              .catch(() => {
+                if (useAppStore.getState().vaultOwnerId === userId)
+                  toast.error("Could not save your color. Try again.");
+              })
+              .finally(() => {
+                colorLock.current = false;
+                setColorBusy(false);
+              });
           }}
         />
         <p className="mt-2 text-sm text-muted-foreground">
@@ -150,12 +223,12 @@ function ProfilePage() {
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
           {isPremium
-            ? "Unlimited vault, no ads, exact-score Vibe filters, and Scores & Win History."
-            : `Free vaults hold up to ${FREE_VAULT_LIMIT} games. Premium is ${BILLING.monthly.price} or ${BILLING.yearly.price}.`}
+            ? "Unlimited Vault, no ads, exact-score filters, personal ratings, Teach Me, Ask Finn, and Scores & Win History."
+            : `Free includes up to ${FREE_VAULT_LIMIT} Vault games and ads. Premium is ${BILLING.monthly.price} or ${BILLING.yearly.price}.`}
         </p>
         <Button className="mt-4 w-full" variant={isPremium ? "secondary" : "primary"} asChild>
           <Link to="/premium" search={{ session_id: "" }}>
-            {isPremium ? "View plan" : "See the family plan"}
+            {isPremium ? "View plan" : "Compare plans"}
           </Link>
         </Button>
       </section>
@@ -177,25 +250,40 @@ function ProfilePage() {
       ) : null}
 
       <section className="mt-8 space-y-2">
-        <h2 id="settings" className="font-display text-xl">
+        <h2
+          id="settings"
+          ref={settingsRef}
+          tabIndex={-1}
+          className="scroll-mt-20 font-display text-xl"
+        >
           Settings
         </h2>
         <Row
-          title={theme === "dark" ? "Night table" : "Day table"}
-          hint="Cream or ink. Same fox."
+          title="Appearance"
+          hint={theme === "dark" ? "Dark mode is active." : "Light mode is active."}
           action={
-            <Button size="sm" variant="secondary" onClick={toggleTheme}>
-              {theme === "dark" ? "Light" : "Dark"}
+            <Button
+              size="sm"
+              variant="secondary"
+              role="switch"
+              aria-label="Dark mode"
+              aria-checked={theme === "dark"}
+              onClick={toggleTheme}
+            >
+              {theme === "dark" ? "On" : "Off"}
             </Button>
           }
         />
         <Row
           title="Haptics"
-          hint="A little buzz when you tap a chip."
+          hint="Vibration feedback on supported devices."
           action={
             <Button
               size="sm"
               variant={haptics ? "primary" : "outline"}
+              role="switch"
+              aria-label="Haptics"
+              aria-checked={haptics}
               onClick={() => setHaptics(!haptics)}
             >
               {haptics ? "On" : "Off"}
@@ -206,13 +294,22 @@ function ProfilePage() {
 
       {plays.length ? (
         <section className="mt-8">
-          <h2 className="font-display text-xl">Recent plays</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-xl">Recent plays</h2>
+            <Link to="/recently-played" className="text-sm font-semibold text-sky">
+              View history
+            </Link>
+          </div>
           <ul className="mt-2 divide-y divide-border rounded-card bg-card shadow-card">
-            {plays.slice(0, 8).map((p) => {
-              const g = GAMES.find((x) => x.bggId === p.bggId);
+            {plays.slice(0, 3).map((p) => {
+              const g = getGame(p.bggId);
               return (
                 <li key={p.id} className="flex items-center justify-between px-4 py-3 text-sm">
-                  <span className="font-semibold">{g?.name ?? p.bggId}</span>
+                  <span className="font-semibold">
+                    {g?.name ??
+                      customGames.find((game) => game.id === p.bggId)?.title ??
+                      "Unknown game"}
+                  </span>
                   <span className={p.enjoyed ? "text-moss" : "text-berry"}>
                     {p.enjoyed ? "Loved" : "Passed"}
                   </span>
@@ -238,8 +335,8 @@ function ProfilePage() {
 function Stat({ label, value }: { label: string; value: number }) {
   return (
     <div className="rounded-card bg-card px-3 py-4 text-center shadow-card">
-      <div className="font-display text-2xl">{value}</div>
-      <div className="text-[11px] font-semibold text-muted-foreground">{label}</div>
+      <dt className="text-[11px] font-semibold text-muted-foreground">{label}</dt>
+      <dd className="font-display text-2xl">{value}</dd>
     </div>
   );
 }

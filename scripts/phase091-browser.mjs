@@ -1,7 +1,8 @@
 /** Isolated owner-test server, no external traffic. */
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
-const base = "http://127.0.0.1:8110";
+const base = process.env.GAMEFINDER_TEST_URL ?? "http://127.0.0.1:8110";
+assert.match(base, /^http:\/\/127\.0\.0\.1:\d+$/);
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
   const page = await browser.newPage({
@@ -18,6 +19,9 @@ try {
   const go = async (path) => {
     await page.goto(base + path, { waitUntil: "domcontentloaded" });
     await page.locator("[data-app-footer]").waitFor({ state: "attached" });
+    await page.waitForFunction(
+      () => document.querySelector("[data-app-footer]")?.getAttribute("data-ad-plan") !== "unknown",
+    );
   };
   const recommendation = page.getByRole("list", { name: "Discover recommendations" });
   const ids = async (list) =>
@@ -29,6 +33,7 @@ try {
   console.log("PASS no automatic starter shelf");
   await go("/discover");
   await recommendation.waitFor();
+  assert.equal(await page.getByRole("link", { name: "Ask Finn", exact: true }).count(), 0);
   const first = await ids(recommendation);
   assert.equal(first.length, 3);
   await recommendation.locator("a").first().click();
@@ -59,7 +64,7 @@ try {
   assert.equal((await ids(recommendation)).length, 3);
   assert.ok(!(await ids(recommendation)).includes(first[0]));
   await page.getByRole("button", { name: "Clear", exact: true }).click();
-  await page.getByRole("button", { name: "Browse all", exact: true }).click();
+  await page.getByRole("button", { name: "Browse Catalog", exact: true }).click();
   const all = page.getByRole("list", { name: "Catalog matches" });
   await all.waitFor();
   assert.ok((await ids(all)).includes(first[0]));

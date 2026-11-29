@@ -803,12 +803,29 @@ html:has(.app-has-ad) .app-bottom-sheet { bottom: var(--app-ad-offset); max-heig
   .home-finn-actions { margin-top: 1rem; gap: 0.5rem; }
 }
 
-/* Mobile controls: stop focus and double-tap zoom without disabling user accessibility pinch zoom. */
+/* Owner-approved app touch policy: retain scrolling, suppress in-app pinch and double-tap zoom. Browser/OS accessibility overrides remain outside app control. */
 @media (pointer: coarse), (max-width: 767px) {
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="hidden"]),
   textarea, select, [contenteditable="true"] { font-size: max(16px, 1rem); min-width: 0; }
-  button, a, input, textarea, select, [role="button"] { touch-action: manipulation; }
+  html, body, body * { touch-action: pan-x pan-y; }
   .app-bottom-sheet { max-width: 100vw; min-width: 0; overflow-x: clip; }
   .mobile-keyboard-sheet { max-height: min(88dvh, calc(var(--app-visible-height,100dvh) - var(--app-ad-offset,0px) - 1rem)); }
   html[data-keyboard-open="true"] .mobile-keyboard-sheet, html[data-keyboard-open="true"]:has(.app-has-ad) .mobile-keyboard-sheet { bottom: calc(var(--app-keyboard-offset,0px) + 8px); top: auto; transform: none; max-height: calc(var(--app-visible-height,100dvh) - 1rem); }
+}
+
+/* Keyboard navigation and short-screen dialog safeguards. */
+#main-content { scroll-margin-top: 4rem; }
+:where(button, a, input, textarea, select, summary):focus-visible {
+  outline: 2px solid var(--color-fox-deep);
+  outline-offset: 3px;
+}
+.dark :where(button, a, input, textarea, select, summary):focus-visible {
+  outline-color: var(--color-sky);
+}
+@media (max-width: 639px) {
+  .app-bottom-sheet { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
+  .app-bottom-sheet:has([aria-label="Close scanner"]) { overflow-y: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; }
 }

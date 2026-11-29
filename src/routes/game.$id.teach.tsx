@@ -7,6 +7,7 @@ import { DESIGN_ASSESSMENTS } from "@/lib/ratings/design-assessments";
 import { getGame } from "@/lib/scoring";
 import { PremiumGate } from "@/components/premium-gate";
 import { FinnProcessing } from "@/components/finn-processing";
+import { chapters } from "@/lib/guide-chapters";
 import { FinnCoach } from "@/components/finn-coach";
 import { guides } from "@/lib/written-guides";
 import { Button } from "@/components/ui/button";
@@ -22,19 +23,15 @@ function MoreTeaching({ id }: { id: string }) {
         <p className="text-sm text-muted-foreground">
           General AI guide · Check your edition for exact rules.
         </p>
-        {(
-          [
-            ["Set up", lesson.setup],
-            ["On your turn", lesson.turn],
-            ["How to win", lesson.goal],
-            ["Scoring and ending", lesson.score],
-            ["Common mistakes", lesson.oops],
-          ] as const
-        ).map(([heading, text]) => (
-          <div key={heading}>
-            <h2 className="font-semibold">{heading}</h2>
-            <p>{text}</p>
-          </div>
+        {chapters.map((chapter) => (
+          <details
+            key={chapter.id}
+            className="rounded-card bg-card p-4"
+            open={chapter.id === "goal" || undefined}
+          >
+            <summary className="min-h-11 cursor-pointer font-semibold">{chapter.title}</summary>
+            <p className="text-sm leading-relaxed">{lesson[chapter.id]}</p>
+          </details>
         ))}
       </section>
     );
@@ -42,9 +39,14 @@ function MoreTeaching({ id }: { id: string }) {
     return <FinnProcessing mood="teaching" title="Finn is studying the rules…" />;
   if (status === "unavailable")
     return (
-      <p role="status" className="text-sm">
-        A step-by-step guide is unavailable for this edition.
-      </p>
+      <div className="space-y-2">
+        <p role="status" className="text-sm">
+          A step-by-step guide is unavailable for this edition.
+        </p>
+        <Button variant="outline" onClick={() => setStatus("idle")}>
+          Try again
+        </Button>
+      </div>
     );
   return (
     <Button
@@ -70,36 +72,15 @@ function TeachGame() {
   const guide = ambiguous ? undefined : guides[game.name];
   const source = ambiguous || game.bggId === "1269" ? undefined : (guide?.rules ?? profile?.source);
   return (
-    <main className="mx-auto max-w-xl space-y-5 pb-10">
+    <div className="mx-auto max-w-xl space-y-5 pb-10">
       <Link to="/game/$id" params={{ id }} className="text-sm font-semibold text-sky">
         Back to {game.name}
       </Link>
       <h1 className="font-display text-3xl">How to play {game.name}</h1>
       <PremiumGate feature="finn">
         <FinnCoach game={game} />
-        {guide ? (
-          <dl className="space-y-4 rounded-card bg-card p-5 shadow-card">
-            {(
-              [
-                ["Set up", guide.setup],
-                ["On your turn", guide.turn],
-                ["How to win", guide.win],
-              ] as const
-            ).map(([label, text]) => (
-              <div key={label}>
-                <dt className="font-semibold">{label}</dt>
-                <dd className="mt-1">{text}</dd>
-              </div>
-            ))}
-          </dl>
-        ) : (
-          <p>
-            {ambiguous
-              ? "Check the title and edition on your box before using the rules."
-              : profile
-                ? Object.values(profile.matchReasons)[0]
-                : "Use the instructions that came with this edition."}
-          </p>
+        {ambiguous && (
+          <p className="text-sm">Check the title and edition on your box before using the rules.</p>
         )}
         {source?.startsWith("https://") && (
           <Button asChild>
@@ -112,6 +93,6 @@ function TeachGame() {
         )}
         {!guide && !ambiguous && <MoreTeaching key={id} id={id} />}
       </PremiumGate>
-    </main>
+    </div>
   );
 }

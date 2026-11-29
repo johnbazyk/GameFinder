@@ -12,6 +12,7 @@ import {
 } from "@/lib/billing";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { useAppStore } from "@/lib/store";
+import { FREE_VAULT_LIMIT } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { usePremiumAccess } from "@/lib/use-premium-access";
 
@@ -115,17 +116,28 @@ function PremiumPage() {
         GameFinder Premium
       </p>
       <h1 className="mt-2 text-center font-display text-4xl">
-        {isPremium ? "You're on Premium" : "More room for game night"}
+        {isPremium
+          ? "You're on Premium"
+          : access === "loading"
+            ? "Checking your plan…"
+            : "More room for game night"}
       </h1>
       <p className="mx-auto mt-3 max-w-sm text-center text-sm text-muted-foreground">
-        Keep an unlimited Vault, enjoy an ad-free experience, tune exact scores in Vibe filters, and
-        unlock Scores &amp; Win History. Your plays stay yours.
+        Find your next game for free. Premium adds more room for your collection, personal ratings,
+        rules assistance and score history.
       </p>
 
       {access === "error" ? (
         <p role="alert" className="mt-5 rounded-card bg-muted p-3 text-sm text-muted-foreground">
-          We couldn’t verify this account’s Premium entitlement. Scoring remains locked until it can
-          be verified.
+          We couldn’t verify this account’s Premium entitlement. Premium features remain locked
+          until access can be verified.
+          <button
+            type="button"
+            onClick={retryEntitlement}
+            className="ml-2 min-h-11 font-semibold text-sky"
+          >
+            Try again
+          </button>
         </p>
       ) : null}
 
@@ -163,13 +175,17 @@ function PremiumPage() {
             </button>
           );
         })}
-        {!subscriptionManagement ? (
-          <p className="pt-2 text-sm text-muted-foreground">
-            Checkout is disabled until Stripe pricing and subscription management are configured.
+        {stripe === null ? (
+          <p role="status" className="pt-2 text-sm text-muted-foreground">
+            Checking checkout availability…
           </p>
         ) : billingError ? (
           <p role="alert" className="pt-2 text-sm text-berry">
-            Stripe checkout configuration could not be verified: {billingError}
+            Checkout availability could not be verified. Purchasing remains disabled.
+          </p>
+        ) : !subscriptionManagement ? (
+          <p className="pt-2 text-sm text-muted-foreground">
+            Checkout is disabled until Stripe pricing and subscription management are configured.
           </p>
         ) : stripe === false ? (
           <p className="pt-2 text-sm text-muted-foreground">
@@ -179,10 +195,6 @@ function PremiumPage() {
           <p className="pt-2 text-sm text-muted-foreground">
             Checkout is disabled for any plan whose Stripe price is missing or does not match the
             approved amount and billing interval.
-          </p>
-        ) : stripe === null ? (
-          <p className="pt-2 text-center text-xs text-muted-foreground">
-            Checking Stripe checkout configuration…
           </p>
         ) : null}
       </section>
@@ -214,20 +226,56 @@ function PremiumPage() {
           </button>
         </section>
       )}
-      <section className="mt-8">
-        <h2 className="font-display text-xl">Current Premium benefits</h2>
-        <ul className="mt-2 space-y-2 text-sm">
-          <li>Unlimited Vault; Free includes up to 50 games.</li>
-          <li>Ad-free experience.</li>
-          <li>Advanced exact-score filters in the Vibe step.</li>
-          <li>Teach Me and Ask Finn.</li>
-          <li>Scorecards, winning records, win/loss statistics, and lifetime standings.</li>
-        </ul>
+      <section className="mt-8" aria-labelledby="plan-features">
+        <h2 id="plan-features" className="font-display text-xl">
+          Compare Free and Premium
+        </h2>
+        <div className="mt-3 overflow-hidden rounded-card bg-card shadow-card">
+          <table className="w-full table-fixed text-sm">
+            <thead className="bg-muted">
+              <tr>
+                <th scope="col" className="w-1/2 p-3 text-left">
+                  Feature
+                </th>
+                <th scope="col" className="p-2">
+                  Free
+                </th>
+                <th scope="col" className="p-2">
+                  Premium
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {[
+                ["Find a Game, Surprise Me & Discover", "Included", "Included"],
+                ["Vault capacity", String(FREE_VAULT_LIMIT), "Unlimited"],
+                ["Scan Games", "Included", "Included"],
+                ["Ads", "Banner", "None"],
+                ["Exact-score filters", "—", "Included"],
+                ["Personal game ratings*", "—", "Included"],
+                ["Teach Me & Ask Finn", "—", "Included"],
+                ["Scorecards & win history", "—", "Included"],
+              ].map(([feature, free, premium]) => (
+                <tr key={feature}>
+                  <th scope="row" className="p-3 text-left font-medium">
+                    {feature}
+                  </th>
+                  <td className="p-2 text-center">{free}</td>
+                  <td className="p-2 text-center font-semibold">{premium}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-3 text-sm text-muted-foreground">
+          *Personal ratings are available for supported games and do not change the shared
+          GameFinder ratings.
+        </p>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Win history includes lifetime, game and circle standings. Previously saved records are
+          retained when Premium ends.
+        </p>
       </section>
-
-      <p className="mt-6 rounded-card bg-muted p-4 text-sm text-muted-foreground">
-        Future Premium features are not available today and are not included as current benefits.
-      </p>
 
       <Link to="/profile" className="mt-6 inline-block text-sm font-semibold text-sky">
         Back to you

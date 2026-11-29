@@ -9,6 +9,7 @@ import { MAX_PLAYER_COUNT, type MatchCoverage } from "@/lib/types";
 import { useAppStore, canViewSavedResult } from "@/lib/store";
 import { VIBE_META, AGE_BANDS } from "@/lib/vibes";
 
+import { hasUnseenRecommendations } from "@/lib/scoring";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/results")({ component: ResultsPage });
@@ -16,6 +17,7 @@ export const Route = createFileRoute("/results")({ component: ResultsPage });
 function ResultsPage() {
   const navigate = useNavigate();
   const result = useAppStore((s) => s.lastResults);
+  const shownIds = useAppStore((s) => s.shownIds);
   const sniffAgain = useAppStore((s) => s.sniffAgain);
   const startOver = useAppStore((s) => s.startOver);
   const ownedCount = useAppStore((s) => s.owned.length);
@@ -51,6 +53,7 @@ function ResultsPage() {
 
   const f = result.appliedFilters;
   const noOwned = result.ownedTop.length === 0;
+  const canReroll = hasUnseenRecommendations(result, shownIds);
 
   return (
     <div className="pb-10">
@@ -105,12 +108,24 @@ function ResultsPage() {
           ))}
       </div>
 
+      {APPLICATION_RATING_MODE === "beta" && (
+        <p className="mt-3 text-xs text-muted-foreground">
+          Game profiles are provisional, rules-based assessments.
+        </p>
+      )}
+      {APPLICATION_RATING_MODE === "reviewed" && (
+        <p className="mt-3 text-xs text-muted-foreground">
+          Recommendations use human-reviewed rating evidence.
+        </p>
+      )}
       <section className="mt-6">
         <h2 className="font-display text-xl">
           {recPool ? "From Your Shared Shelf" : "From Your Vault"}
         </h2>
         <p className="mb-3 text-sm text-muted-foreground">
-          {result.ownedTop.length} of {RECOMMENDATION_LIMIT} suggestions
+          {result.ownedTop.length === RECOMMENDATION_LIMIT
+            ? "Games ready to play"
+            : `${result.ownedTop.length} ${result.ownedTop.length === 1 ? "suggestion" : "suggestions"}`}
         </p>
         {noOwned && !ownedCount && !recPool ? (
           <p className="mb-3 text-sm">
@@ -132,9 +147,7 @@ function ResultsPage() {
       </section>
       <section className="mt-10">
         <h2 className="font-display text-xl">Expand Your Shelf</h2>
-        <p className="mb-3 text-sm text-muted-foreground">
-          {result.unownedTop.length} of {RECOMMENDATION_LIMIT} suggestions · Games you don’t own
-        </p>
+        <p className="mb-3 text-sm text-muted-foreground">Games you don’t own</p>
         <MatchAvailability
           shown={result.unownedTop.length}
           total={result.unownedCount}
@@ -151,13 +164,20 @@ function ResultsPage() {
         <Button
           className="w-full"
           size="xl"
+          disabled={!canReroll || !ready}
           onClick={() => {
+            if (!canReroll || !ready) return;
             sniffAgain();
             window.scrollTo({ top: 0, behavior: "smooth" });
           }}
         >
           Sniff again
         </Button>
+        {!canReroll && (
+          <p role="status" className="text-center text-sm text-muted-foreground">
+            No more unseen matches. Adjust your filters or start over.
+          </p>
+        )}
         <Button className="w-full" variant="secondary" onClick={() => navigate({ to: "/wizard" })}>
           Adjust filters
         </Button>

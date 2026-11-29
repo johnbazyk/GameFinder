@@ -8,6 +8,7 @@ import {
 } from "@/lib/personal-ratings";
 import { useAppStore } from "@/lib/store";
 import { RatingProfile } from "./rating-profile";
+import { LockKeyhole } from "lucide-react";
 import { Button } from "./ui/button";
 
 const labels = {
@@ -74,8 +75,9 @@ export function PersonalRatingProfile({ game, context }: { game: Game; context: 
             </div>
           )}
           <Button
-            size="sm"
+            className="min-h-11"
             variant="outline"
+            aria-expanded={editing && allowed && editOwner === owner}
             onClick={() => {
               if (!allowed) {
                 upgrade("Premium unlocks personal game rating adjustments.");
@@ -86,7 +88,7 @@ export function PersonalRatingProfile({ game, context }: { game: Game; context: 
               setEditing(true);
             }}
           >
-            {" "}
+            {!allowed && <LockKeyhole aria-hidden="true" className="size-4" />}
             {allowed ? "Adjust my ratings" : "Premium · Adjust my ratings"}
           </Button>
           {editing && allowed && editOwner === owner && (
@@ -100,6 +102,7 @@ export function PersonalRatingProfile({ game, context }: { game: Game; context: 
                 <label key={k} className="flex items-center justify-between gap-3 text-sm">
                   <span>{labels[k]}</span>
                   <select
+                    className="min-h-11 max-w-[50%] rounded-button bg-background px-2 ring-1 ring-border"
                     aria-label={labels[k] + " personal rating"}
                     value={draft[k] ?? ""}
                     onChange={(e) =>
@@ -120,7 +123,7 @@ export function PersonalRatingProfile({ game, context }: { game: Game; context: 
               ))}
               <div className="flex flex-wrap gap-2">
                 <Button
-                  size="sm"
+                  className="min-h-11"
                   onClick={() => {
                     if (save(game, draft)) {
                       setEditing(false);
@@ -130,11 +133,11 @@ export function PersonalRatingProfile({ game, context }: { game: Game; context: 
                 >
                   Save my ratings
                 </Button>
-                <Button size="sm" variant="outline" onClick={() => setEditing(false)}>
+                <Button className="min-h-11" variant="outline" onClick={() => setEditing(false)}>
                   Cancel
                 </Button>
                 <Button
-                  size="sm"
+                  className="min-h-11"
                   variant="ghost"
                   onClick={() => {
                     if (save(game, {})) {

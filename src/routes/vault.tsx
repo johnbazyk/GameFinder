@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { Camera, Plus, Search } from "lucide-react";
+import { Camera, Plus, Search, X } from "lucide-react";
 import { AddGameDialog } from "@/components/add-game-dialog";
 import { ScanGames } from "@/components/scan-games";
 import { EmptyState } from "@/components/empty-state";
@@ -133,7 +133,12 @@ function VaultPage() {
         </Tab>
       </div>
 
-      <label className="mt-4 flex items-center gap-2 rounded-button bg-card px-3 ring-1 ring-border">
+      {tab === "owned" && scanOn && (
+        <Button variant="outline" className="mt-3 w-full" onClick={() => setManual(true)}>
+          <Search className="size-4" /> Search by title to add
+        </Button>
+      )}
+      <div className="mt-4 flex items-center gap-2 rounded-button bg-card px-3 ring-1 ring-border">
         <Search className="size-4 text-muted-foreground" />
         <input
           value={q}
@@ -142,7 +147,22 @@ function VaultPage() {
           placeholder={tab === "owned" ? "Search your vault" : "Search your wishlist"}
           className="h-11 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
         />
-      </label>
+        {q && (
+          <button
+            type="button"
+            aria-label="Clear collection search"
+            className="grid size-11 shrink-0 place-items-center rounded-button"
+            onClick={() => setQ("")}
+          >
+            <X className="size-4" />
+          </button>
+        )}
+      </div>
+      {q.trim() && (
+        <p role="status" className="mt-2 text-xs text-muted-foreground">
+          {filtered.length} of {games.length} games
+        </p>
+      )}
 
       {!filtered.length && (
         <p className="mt-5 text-sm text-muted-foreground">
@@ -169,14 +189,6 @@ function VaultPage() {
         })}
       </div>
 
-      <button
-        type="button"
-        className="mt-6 flex w-full items-center justify-center gap-2 text-sm font-semibold text-sky"
-        onClick={() => setManual(true)}
-      >
-        <Plus className="size-4" />
-        {tab === "wish" ? "Search catalog to add to Wishlist" : "Can’t scan it? Search by title."}
-      </button>
       <ScanGames open={scan} onClose={() => setScan(false)} />
       <AddGameDialog open={manual} collection={tab} onClose={() => setManual(false)} />
     </div>
@@ -184,15 +196,11 @@ function VaultPage() {
 }
 
 function VaultLimitNotice({ isPremium, ownedCount }: { isPremium: boolean; ownedCount: number }) {
-  if (isPremium) return null;
+  if (isPremium || ownedCount < FREE_VAULT_LIMIT) return null;
   const atLimit = ownedCount >= FREE_VAULT_LIMIT;
   return (
     <div className="mt-4 rounded-card bg-muted px-4 py-3 text-sm">
-      <p>
-        {atLimit
-          ? "Your free Vault is full. Premium unlocks unlimited games."
-          : `Free Vaults include up to ${FREE_VAULT_LIMIT} games. Premium removes the limit.`}
-      </p>
+      <p>Your free Vault is full. Premium unlocks unlimited games.</p>
       {atLimit ? (
         <Link
           to="/premium"
@@ -222,8 +230,8 @@ function Tab({
       aria-pressed={on}
       className={
         on
-          ? "rounded-full bg-fox px-4 py-1.5 text-sm font-semibold text-cream"
-          : "rounded-full bg-card px-4 py-1.5 text-sm font-semibold ring-1 ring-border"
+          ? "min-h-11 rounded-full bg-fox px-4 py-1.5 text-sm font-semibold text-cream"
+          : "min-h-11 rounded-full bg-card px-4 py-1.5 text-sm font-semibold ring-1 ring-border"
       }
     >
       {children}

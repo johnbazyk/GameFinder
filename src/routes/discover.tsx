@@ -219,14 +219,9 @@ function DiscoverPage() {
                   ? "Recommended games"
                   : "Featured games"
                 : filtered
-                  ? "Browse all matches"
-                  : "Browse all"}
+                  ? "View All Matches"
+                  : "Browse Catalog"}
             </button>
-          )}
-          {!filtered && !searching && (
-            <Link to="/wizard" className="min-h-11 text-sm font-semibold text-sky">
-              Ask Finn
-            </Link>
           )}
         </div>
       </div>
@@ -326,7 +321,7 @@ function DiscoverPage() {
         </section>
       )}
       <p className="mt-6 text-center text-sm text-muted-foreground">
-        Tonight’s pick is on Home. Browse all or search by title to explore the full catalog.
+        Browse the catalog or search by title to explore more games.
       </p>
     </div>
   );

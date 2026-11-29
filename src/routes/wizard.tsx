@@ -1,15 +1,15 @@
 import { RatingNotice, RatingTargets } from "@/components/rating-controls";
-import { APPLICATION_RATING_MODE } from "@/lib/rating-policy";
+import { APPLICATION_RATING_MODE, selectedTargets } from "@/lib/rating-policy";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, ChevronDown, LockKeyhole } from "lucide-react";
 import { FinnProcessing } from "@/components/finn-processing";
-import { FoxAvatar } from "@/components/fox-avatar";
 import { Button } from "@/components/ui/button";
 import { VibeGrid } from "@/components/vibe-grid";
 import { AgeBands, PlayerPicker, TimeChips, WIZARD_QUESTIONS } from "@/components/wizard-controls";
 import { entitledWizard, useAppStore } from "@/lib/store";
-import { runWizard } from "@/lib/scoring";
+import type { TaskProgress } from "@/lib/task-progress";
+import { runWizardSteps } from "@/lib/scoring";
 import type { VibeId } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { VIBE_META } from "@/lib/vibes";
@@ -26,6 +26,9 @@ function WizardPage() {
   const navigate = useNavigate();
   const [step, setStep] = useState(0);
   const [sniffing, setSniffing] = useState(false);
+  const [progress, setProgress] = useState<TaskProgress>();
+  const activeSearch = useRef<AbortController | null>(null);
+  useEffect(() => () => activeSearch.current?.abort(), []);
   const [advanced, setAdvanced] = useState(false);
   const wizard = useAppStore((s) => s.wizard);
   const setWizard = useAppStore((s) => s.setWizard);
@@ -36,25 +39,72 @@ function WizardPage() {
   const advancedOn = useFlag("advanced_filters");
 
   const last = step === WIZARD_QUESTIONS.length - 1;
+  const heading = useRef<HTMLHeadingElement>(null);
+  const initialStep = useRef(true);
+  const invalidTargets = last && ready && isPremium && !selectedTargets(wizard);
 
   useEffect(() => {
-    if (!sniffing) return;
-    void navigate({ to: "/results" });
-  }, [sniffing, navigate]);
+    if (initialStep.current) {
+      initialStep.current = false;
+      return;
+    }
+    heading.current?.focus({ preventScroll: true });
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [step]);
 
-  function finish() {
-    if (!useAppStore.getState().entitlementReady) return;
+  async function finish() {
+    const state = useAppStore.getState();
+    if (!state.entitlementReady || activeSearch.current) return;
+    const controller = new AbortController();
+    activeSearch.current = controller;
     setSniffing(true);
+    setProgress({ completed: 0, total: 4, detail: "Preparing your search" });
     useAppStore.setState({ shownIds: [] });
     setWizard({ ratingSeed: crypto.randomUUID() });
     const { owned, wishlist, plays, vibeWeights, wizard: ctx, recPool } = useAppStore.getState();
-    const result = runWizard(entitledWizard(ctx, useAppStore.getState().isPremium), {
-      owned: recPool ? recPool.ids : owned,
-      wishlist,
-      plays,
-      vibeWeights,
-    });
-    setResults(result);
+    // Yield only to the browser's scheduler, never to an artificial progress timer.
+    const paint = () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      );
+    try {
+      const steps = runWizardSteps(entitledWizard(ctx, state.isPremium), {
+        owned: recPool ? recPool.ids : owned,
+        wishlist,
+        plays,
+        vibeWeights,
+      });
+      await paint();
+      for (let next = steps.next(); ; next = steps.next()) {
+        if (controller.signal.aborted) return;
+        if (next.done) {
+          const current = useAppStore.getState();
+          if (
+            !current.entitlementReady ||
+            current.isPremium !== state.isPremium ||
+            current.vaultOwnerId !== state.vaultOwnerId
+          ) {
+            setSniffing(false);
+            setProgress(undefined);
+            return;
+          }
+          setResults(next.value);
+          void navigate({ to: "/results" });
+          return;
+        }
+        setProgress(next.value);
+        // The final completed stage can navigate immediately, no forced dwell.
+        if (next.value.completed < next.value.total) await paint();
+        if (controller.signal.aborted) return;
+      }
+    } catch {
+      if (!controller.signal.aborted) {
+        setSniffing(false);
+        setProgress(undefined);
+      }
+    } finally {
+      if (activeSearch.current === controller) activeSearch.current = null;
+    }
   }
 
   function skip() {
@@ -76,7 +126,7 @@ function WizardPage() {
   if (sniffing) {
     return (
       <div className="flex min-h-[70dvh] flex-col items-center justify-center">
-        <FinnProcessing title="Sniffing the shelf…" />
+        <FinnProcessing title="Sniffing the shelf…" detail={progress?.detail} progress={progress} />
       </div>
     );
   }
@@ -94,7 +144,15 @@ function WizardPage() {
         >
           <ArrowLeft className="size-5" />
         </button>
-        <div className="flex flex-1 justify-center gap-2">
+        <div
+          className="flex flex-1 justify-center gap-2"
+          role="progressbar"
+          aria-label="Find a Game progress"
+          aria-valuemin={0}
+          aria-valuemax={WIZARD_QUESTIONS.length}
+          aria-valuenow={step + 1}
+          aria-valuetext={`Step ${step + 1} of ${WIZARD_QUESTIONS.length}`}
+        >
           {WIZARD_QUESTIONS.map((_, i) => (
             <span
               key={i}
@@ -115,11 +173,12 @@ function WizardPage() {
         </button>
       </div>
 
-      <RatingNotice />
-      <h1 className="mt-2 font-display text-3xl">{current.title}</h1>
+      <h1 ref={heading} tabIndex={-1} className="mt-2 font-display text-3xl outline-none">
+        {current.title}
+      </h1>
       <p className="mt-1 text-muted-foreground">{current.hint}</p>
 
-      <div className="mt-8 flex-1">
+      <div className="mt-6 flex-1">
         {step === 0 && (
           <PlayerPicker value={wizard.players} onChange={(players) => setWizard({ players })} />
         )}
@@ -136,12 +195,14 @@ function WizardPage() {
         {step === 3 && (
           <div className="space-y-4">
             <VibeGrid selected={wizard.vibes} onToggle={toggleVibe} />
+            <RatingNotice />
             {advancedOn ? (
               <div>
                 <button
                   type="button"
                   disabled={!ready}
-                  className="text-sm font-semibold text-sky"
+                  aria-expanded={isPremium ? advanced : undefined}
+                  className="flex min-h-11 w-full items-center justify-between gap-2 rounded-card bg-card px-3 text-left text-sm font-semibold text-sky ring-1 ring-border"
                   onClick={() => {
                     if (!isPremium) {
                       setUpgradePrompt(
@@ -153,6 +214,17 @@ function WizardPage() {
                   }}
                 >
                   {isPremium ? "Advanced exact-score filters" : "Premium · Exact-score filters"}
+                  {isPremium ? (
+                    <ChevronDown
+                      aria-hidden="true"
+                      className={cn(
+                        "size-4 shrink-0 transition-transform",
+                        advanced && "rotate-180",
+                      )}
+                    />
+                  ) : (
+                    <LockKeyhole aria-hidden="true" className="size-4 shrink-0" />
+                  )}
                 </button>
                 {!isPremium ? (
                   <p className="mt-1 text-xs text-muted-foreground">
@@ -199,13 +271,18 @@ function WizardPage() {
         )}
       </div>
 
-      <div className="wizard-next sticky bottom-4 mt-8">
+      <div className="wizard-next sticky bottom-4 mt-6 rounded-card bg-background/95 py-2 backdrop-blur-sm">
+        {invalidTargets && (
+          <p role="alert" className="mb-2 text-sm text-foreground">
+            Choose valid ratings from 1 to 5 in half-point steps, with minimum no greater than
+            maximum.
+          </p>
+        )}
         <Button
           size="xl"
-          disabled={last && !ready}
+          disabled={last && (!ready || invalidTargets)}
           className="w-full"
           onClick={() => {
-            if (step === 0 && wizard.players === null) setWizard({ players: 4 });
             if (last) finish();
             else setStep((s) => s + 1);
           }}

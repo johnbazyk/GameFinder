@@ -72,7 +72,7 @@ try {
       throw e;
     });
   await vault.getByText(/Closest available/).waitFor();
-  await vault.getByText(/Below selected Vibe threshold: Party/).waitFor();
+  await vault.getByText(/Less of your selected Vibes: Party/).waitFor();
   const titles = async () => page.locator("article h3").allTextContents();
   const first = await titles();
   assert.equal(first.length, 4);

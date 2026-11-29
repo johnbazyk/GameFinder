@@ -1,4 +1,4 @@
-import { Brain, Dices, Hand, Home, LayoutGrid, PartyPopper } from "lucide-react";
+import { Brain, Check, Dices, Hand, Home, LayoutGrid, PartyPopper } from "lucide-react";
 import type { VibeId } from "@/lib/types";
 import { VIBE_META } from "@/lib/vibes";
 import { cn } from "@/lib/utils";
@@ -29,6 +29,7 @@ export function VibeGrid({
           <button
             key={id}
             type="button"
+            aria-pressed={on}
             onClick={() => onToggle(id)}
             className={cn(
               "flex min-h-[7.5rem] flex-col items-start gap-2 rounded-card border p-4 text-left transition-transform duration-150 ease-out active:scale-[0.96]",
@@ -37,7 +38,13 @@ export function VibeGrid({
                 : "border-border bg-card hover:border-fox/40",
             )}
           >
-            <Icon className={cn("size-6", on ? "text-fox" : "text-muted-foreground")} />
+            <span className="flex w-full items-center justify-between gap-2">
+              <Icon
+                aria-hidden="true"
+                className={cn("size-6", on ? "text-fox" : "text-muted-foreground")}
+              />
+              {on && <Check aria-hidden="true" className="size-5 shrink-0 text-fox" />}
+            </span>
             <span className="font-display text-lg leading-none">{meta.label}</span>
             <span className="text-xs text-muted-foreground">{meta.tagline}</span>
           </button>

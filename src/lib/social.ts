@@ -174,13 +174,16 @@ export const getMyProfile = createServerFn({ method: "GET" })
 
 export const updateMyProfile = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: { displayName?: string; pieceColor?: string }) => ({
+  .validator((input: { displayName?: string; pieceColor?: string; expectedUserId?: string }) => ({
+    expectedUserId: input?.expectedUserId,
     displayName: String(input?.displayName ?? "")
       .trim()
       .slice(0, 32),
     pieceColor: input?.pieceColor ? normalizePieceColor(input.pieceColor) : undefined,
   }))
   .handler(async ({ context, data }) => {
+    if (data.expectedUserId !== undefined && data.expectedUserId !== context.userId)
+      throw new Error("Account changed");
     await ensureProfile(context.userId);
     const sql = await getSql();
     if (data.displayName) {

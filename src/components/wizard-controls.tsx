@@ -13,34 +13,36 @@ export function PlayerPicker({
   value: number | null;
   onChange: (n: number) => void;
 }) {
-  const n = value ?? 4;
-  const label = n >= MAX_PLAYER_COUNT ? "13+" : String(n);
+  const n = value;
+  const label = n === null ? "Any" : n >= MAX_PLAYER_COUNT ? "13+" : String(n);
   return (
     <div className="flex flex-col items-center gap-5">
       <div className="flex items-center gap-6">
         <button
           type="button"
-          className="grid size-14 place-items-center rounded-button bg-card ring-1 ring-border"
-          onClick={() => onChange(Math.max(1, n - 1))}
+          disabled={n === null || n === 1}
+          className="grid size-14 place-items-center rounded-button bg-card ring-1 ring-border disabled:opacity-40"
+          onClick={() => onChange(Math.max(1, (n ?? 1) - 1))}
           aria-label="Fewer players"
         >
           <Minus className="size-5" />
         </button>
-        <div className="min-w-24 text-center">
+        <div className="min-w-24 text-center" aria-live="polite">
           <div className="font-display text-6xl tabular-nums leading-none">{label}</div>
           <div className="mt-2 text-sm text-muted-foreground">{n === 1 ? "player" : "players"}</div>
         </div>
         <button
           type="button"
-          className="grid size-14 place-items-center rounded-button bg-card ring-1 ring-border"
-          onClick={() => onChange(Math.min(MAX_PLAYER_COUNT, n + 1))}
+          disabled={n === MAX_PLAYER_COUNT}
+          className="grid size-14 place-items-center rounded-button bg-card ring-1 ring-border disabled:opacity-40"
+          onClick={() => onChange(Math.min(MAX_PLAYER_COUNT, (n ?? 0) + 1))}
           aria-label="More players"
         >
           <Plus className="size-5" />
         </button>
       </div>
       <p className="text-center text-sm text-muted-foreground">
-        1 to 13+. Past 13, most party games just scale.
+        1 to 13+. Skip if player count is not a constraint.
       </p>
     </div>
   );

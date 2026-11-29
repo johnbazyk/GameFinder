@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Plus, Trophy } from "lucide-react";
 import { toast } from "sonner";
@@ -8,18 +8,14 @@ import {
   fieldTotal,
   getScoreCard,
   resolveWinners,
+  scoreDraftError,
   type ScoreCardDef,
 } from "@/lib/scorecards";
 import { useAppStore } from "@/lib/store";
 import type { Game, PlayerScore, TablePlayer } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
-import {
-  getPremiumEntitlement,
-  listMyGroups,
-  logGroupPlay,
-  type GroupRow,
-} from "@/lib/social";
+import { getPremiumEntitlement, listMyGroups, logGroupPlay, type GroupRow } from "@/lib/social";
 
 export function ScoreSheet({ game }: { game: Game }) {
   const def = getScoreCard(game);
@@ -42,21 +38,34 @@ export function ScoreSheet({ game }: { game: Game }) {
   const [places, setPlaces] = useState<Record<string, number>>({});
   const [picked, setPicked] = useState<string | null>(null);
   const [winningTeam, setWinningTeam] = useState<string | null>(null);
-  const [coopWon, setCoopWon] = useState(true);
+  const [coopWon, setCoopWon] = useState<boolean | undefined>(undefined);
   const [draw, setDraw] = useState(false);
   const [shared, setShared] = useState<Record<string, number>>({});
   const [notes, setNotes] = useState("");
   const [groupId, setGroupId] = useState("");
   const [groups, setGroups] = useState<GroupRow[]>([]);
   const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const saveLock = useRef(false);
+  const owner = useAppStore((s) => s.vaultOwnerId);
   const user = useCurrentUser();
 
   useEffect(() => {
+    setGroups([]);
+    setGroupId("");
     if (!user) return;
+    let active = true;
     void listMyGroups()
-      .then(setGroups)
-      .catch(() => setGroups([]));
-  }, [user]);
+      .then((rows) => {
+        if (active && useAppStore.getState().vaultOwnerId === owner) setGroups(rows);
+      })
+      .catch(() => {
+        if (active) setGroups([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.id, owner]);
 
   const seatedPlayers = players.filter((p) => seated.includes(p.id));
 
@@ -77,8 +86,35 @@ export function ScoreSheet({ game }: { game: Game }) {
     return { scores, winners };
   }, [seatedPlayers, values, teams, places, picked, coopWon, winningTeam, draw, def]);
 
+  const draftError = scoreDraftError(def, game, {
+    scores: preview.scores,
+    coopWon,
+    winningTeam: winningTeam ?? undefined,
+    draw,
+    shared,
+  });
   function toggleSeat(id: string) {
-    setSeated((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+    if (saved || saving) return;
+    setSeated((cur) =>
+      cur.includes(id)
+        ? cur.filter((x) => x !== id)
+        : cur.length < game.players.max
+          ? [...cur, id]
+          : cur,
+    );
+    if (picked === id) setPicked(null);
+  }
+  function resetDraft() {
+    setValues({});
+    setTeams({});
+    setPlaces({});
+    setPicked(null);
+    setWinningTeam(null);
+    setCoopWon(undefined);
+    setDraw(false);
+    setShared({});
+    setNotes("");
+    setSaved(false);
   }
 
   function setField(pid: string, fid: string, n: number) {
@@ -96,7 +132,11 @@ export function ScoreSheet({ game }: { game: Game }) {
   }
 
   async function save() {
-    if (saving) return;
+    if (saveLock.current || saved) return;
+    if (draftError) {
+      toast(draftError);
+      return;
+    }
     if (seatedPlayers.length < 1) {
       toast("Seat at least one player.");
       return;
@@ -109,9 +149,11 @@ export function ScoreSheet({ game }: { game: Game }) {
       toast("Tap the winner — or call it a draw.");
       return;
     }
+    saveLock.current = true;
     setSaving(true);
     try {
       const { premium } = await getPremiumEntitlement();
+      if (useAppStore.getState().vaultOwnerId !== owner) return;
       if (!premium) {
         useAppStore.setState({ isPremium: false });
         toast("Scores & Win History requires GameFinder Premium.");
@@ -128,6 +170,7 @@ export function ScoreSheet({ game }: { game: Game }) {
         notes: notes.trim() || undefined,
         groupId: groupId || undefined,
       });
+      setSaved(true);
       if (groupId) {
         void logGroupPlay({
           data: {
@@ -158,6 +201,7 @@ export function ScoreSheet({ game }: { game: Game }) {
     } catch (error) {
       toast(error instanceof Error ? error.message : "Couldn't verify Premium access.");
     } finally {
+      saveLock.current = false;
       setSaving(false);
     }
   }
@@ -174,7 +218,10 @@ export function ScoreSheet({ game }: { game: Game }) {
         {def.fields.length ? (
           <ul className="mt-3 flex flex-wrap gap-1.5">
             {def.fields.map((f) => (
-              <li key={f.id} className="rounded-full bg-muted px-2.5 py-1 text-[11px] font-semibold">
+              <li
+                key={f.id}
+                className="rounded-full bg-muted px-2.5 py-1 text-[11px] font-semibold"
+              >
                 {f.label}
               </li>
             ))}
@@ -189,16 +236,22 @@ export function ScoreSheet({ game }: { game: Game }) {
       <section className="rounded-card bg-card p-4 shadow-card">
         <h2 className="font-display text-xl">Who's playing?</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Names live on this device forever. Tap to seat them for tonight.
+          Select {game.players.min}–{game.players.max} players. {seatedPlayers.length} selected.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           {players.map((p) => (
             <button
               key={p.id}
               type="button"
+              aria-pressed={seated.includes(p.id)}
+              disabled={
+                saved ||
+                saving ||
+                (!seated.includes(p.id) && seatedPlayers.length >= game.players.max)
+              }
               onClick={() => toggleSeat(p.id)}
               className={cn(
-                "rounded-full px-3 py-1.5 text-sm font-semibold ring-2 ring-transparent",
+                "min-h-11 rounded-full px-3 py-1.5 text-sm font-semibold ring-2 ring-transparent disabled:opacity-50",
                 seated.includes(p.id) ? "text-cream" : "bg-muted text-muted-foreground",
               )}
               style={seated.includes(p.id) ? { background: p.color } : undefined}
@@ -217,6 +270,7 @@ export function ScoreSheet({ game }: { game: Game }) {
           <input
             value={draftName}
             onChange={(e) => setDraftName(e.target.value)}
+            aria-label="Add a name"
             placeholder="Add a name"
             maxLength={20}
             className="h-11 flex-1 rounded-button bg-background px-3 text-sm outline-none ring-1 ring-border focus:ring-2 focus:ring-fox/60"
@@ -228,81 +282,100 @@ export function ScoreSheet({ game }: { game: Game }) {
         </form>
       </section>
 
-      {seatedPlayers.length ? (
-        <KindFields
-          def={def}
-          seated={seatedPlayers}
-          values={values}
-          setField={setField}
-          teams={teams}
-          setTeams={setTeams}
-          places={places}
-          setPlaces={setPlaces}
-          picked={picked}
-          setPicked={setPicked}
-          winningTeam={winningTeam}
-          setWinningTeam={setWinningTeam}
-          coopWon={coopWon}
-          setCoopWon={setCoopWon}
-          draw={draw}
-          setDraw={setDraw}
-          shared={shared}
-          setShared={setShared}
-          winners={preview.winners}
-        />
-      ) : (
-        <p className="rounded-card bg-card p-4 text-sm text-muted-foreground shadow-card">
-          Add the people at your table. Finn will keep their wins from here on.
-        </p>
-      )}
+      <fieldset disabled={saving || saved} className="min-w-0 space-y-4">
+        {seatedPlayers.length ? (
+          <KindFields
+            def={def}
+            seated={seatedPlayers}
+            values={values}
+            setField={setField}
+            teams={teams}
+            setTeams={setTeams}
+            places={places}
+            setPlaces={setPlaces}
+            picked={picked}
+            setPicked={setPicked}
+            winningTeam={winningTeam}
+            setWinningTeam={setWinningTeam}
+            coopWon={coopWon}
+            setCoopWon={setCoopWon}
+            draw={draw}
+            setDraw={setDraw}
+            shared={shared}
+            setShared={setShared}
+            winners={draftError ? [] : preview.winners}
+          />
+        ) : (
+          <p className="rounded-card bg-card p-4 text-sm text-muted-foreground shadow-card">
+            Add the people at your table. Finn will keep their wins from here on.
+          </p>
+        )}
 
-      {preview.winners.length && !draw ? (
-        <p className="flex items-center gap-2 rounded-card bg-fox/10 px-4 py-3 text-sm font-semibold">
-          <Trophy className="size-4 text-fox" />
-          {preview.winners
-            .map((id) => seatedPlayers.find((p) => p.id === id)?.name ?? "Someone")
-            .join(" & ")}{" "}
-          take{preview.winners.length === 1 ? "s" : ""} this one.
-        </p>
-      ) : null}
+        {!draftError && preview.winners.length && !draw ? (
+          <p className="flex items-center gap-2 rounded-card bg-fox/10 px-4 py-3 text-sm font-semibold">
+            <Trophy className="size-4 text-fox" />
+            {preview.winners
+              .map((id) => seatedPlayers.find((p) => p.id === id)?.name ?? "Someone")
+              .join(" & ")}{" "}
+            take{preview.winners.length === 1 ? "s" : ""} this one.
+          </p>
+        ) : null}
 
-      <label className="block text-sm">
-        <span className="font-semibold">Note (optional)</span>
-        <textarea
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-          rows={2}
-          className="mt-1 w-full resize-none rounded-button bg-card px-3 py-2 text-sm shadow-card outline-none ring-1 ring-border focus:ring-2 focus:ring-fox/60"
-          placeholder="House rules, a blooper, the winning play…"
-        />
-      </label>
-
-      {groups.length ? (
         <label className="block text-sm">
-          <span className="font-semibold">Also log to a table</span>
-          <select
-            value={groupId}
-            onChange={(e) => setGroupId(e.target.value)}
-            className="mt-1 w-full rounded-button bg-card px-3 py-2 text-sm shadow-card outline-none ring-1 ring-border focus:ring-2 focus:ring-fox/60"
-          >
-            <option value="">Just this device</option>
-            {groups.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.name}
-              </option>
-            ))}
-          </select>
+          <span className="font-semibold">Note (optional)</span>
+          <textarea
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            rows={2}
+            className="mt-1 w-full resize-none rounded-button bg-card px-3 py-2 text-sm shadow-card outline-none ring-1 ring-border focus:ring-2 focus:ring-fox/60"
+            placeholder="House rules, a blooper, the winning play…"
+          />
         </label>
-      ) : null}
 
-      <Button
-        className="w-full"
-        size="xl"
-        onClick={() => void save()}
-        disabled={!seatedPlayers.length || saving}
-      >
-        {saving ? "Checking access…" : "Save to the ledger"}
-      </Button>
+        {groups.length ? (
+          <label className="block text-sm">
+            <span className="font-semibold">Also log to a table</span>
+            <select
+              value={groupId}
+              onChange={(e) => setGroupId(e.target.value)}
+              className="mt-1 w-full rounded-button bg-card px-3 py-2 text-sm shadow-card outline-none ring-1 ring-border focus:ring-2 focus:ring-fox/60"
+            >
+              <option value="">Just this device</option>
+              {groups.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+      </fieldset>
+      {saved ? (
+        <div className="space-y-2 rounded-card bg-card p-4">
+          <p role="status" className="font-semibold">
+            Score saved.
+          </p>
+          <Button className="w-full" onClick={resetDraft}>
+            Start another game
+          </Button>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {draftError && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {draftError}
+            </p>
+          )}
+          <Button
+            className="w-full"
+            size="xl"
+            onClick={() => void save()}
+            disabled={!!draftError || saving}
+          >
+            {saving ? "Checking access…" : "Save to the ledger"}
+          </Button>
+        </div>
+      )}
 
       {sessions.length ? (
         <section>
@@ -345,9 +418,7 @@ function SessionRow({
     <li className="px-4 py-3 text-sm">
       <div className="flex justify-between gap-3">
         <span className="font-semibold">{names || (session.draw ? "Draw" : "Logged")}</span>
-        <span className="text-muted-foreground">
-          {new Date(session.at).toLocaleDateString()}
-        </span>
+        <span className="text-muted-foreground">{new Date(session.at).toLocaleDateString()}</span>
       </div>
       {def.kind === "points" || def.kind === "race" || def.kind === "rounds" ? (
         <p className="mt-1 text-xs text-muted-foreground">
@@ -359,7 +430,9 @@ function SessionRow({
             .join(" · ")}
         </p>
       ) : null}
-      {session.notes ? <p className="mt-1 text-xs italic text-muted-foreground">{session.notes}</p> : null}
+      {session.notes ? (
+        <p className="mt-1 text-xs italic text-muted-foreground">{session.notes}</p>
+      ) : null}
       <span className="sr-only">{game.name}</span>
     </li>
   );
@@ -398,7 +471,7 @@ function KindFields({
   setPicked: (id: string | null) => void;
   winningTeam: string | null;
   setWinningTeam: (t: string | null) => void;
-  coopWon: boolean;
+  coopWon: boolean | undefined;
   setCoopWon: (v: boolean) => void;
   draw: boolean;
   setDraw: (v: boolean) => void;
@@ -411,10 +484,18 @@ function KindFields({
       <section className="rounded-card bg-card p-4 shadow-card">
         <h2 className="font-display text-xl">Did the table make it?</h2>
         <div className="mt-3 flex gap-2">
-          <Button variant={coopWon ? "moss" : "outline"} onClick={() => setCoopWon(true)}>
+          <Button
+            aria-pressed={coopWon === true}
+            variant={coopWon === true ? "moss" : "outline"}
+            onClick={() => setCoopWon(true)}
+          >
             We won
           </Button>
-          <Button variant={!coopWon ? "berry" : "outline"} onClick={() => setCoopWon(false)}>
+          <Button
+            aria-pressed={coopWon === false}
+            variant={coopWon === false ? "berry" : "outline"}
+            onClick={() => setCoopWon(false)}
+          >
             We lost
           </Button>
         </div>
@@ -433,7 +514,9 @@ function KindFields({
           </label>
         ))}
         <p className="mt-3 text-sm text-muted-foreground">
-          {seated.map((p) => p.name).join(", ")} {coopWon ? "all get a win." : "fought well. No win this time."}
+          {coopWon === undefined
+            ? "Choose the outcome."
+            : `${seated.map((p) => p.name).join(", ")} ${coopWon ? "all get a win." : "record a loss."}`}
         </p>
       </section>
     );
@@ -490,7 +573,9 @@ function KindFields({
   if (def.kind === "last" || def.kind === "result") {
     return (
       <section className="rounded-card bg-card p-4 shadow-card">
-        <h2 className="font-display text-xl">{def.kind === "last" ? "Who's still standing?" : "Result"}</h2>
+        <h2 className="font-display text-xl">
+          {def.kind === "last" ? "Who's still standing?" : "Result"}
+        </h2>
         <div className="mt-3 flex flex-wrap gap-2">
           {seated.map((p) => (
             <button
@@ -537,7 +622,7 @@ function KindFields({
               <input
                 type="number"
                 min={1}
-                max={12}
+                max={seated.length}
                 value={places[p.id] ?? ""}
                 onChange={(e) => setPlaces({ ...places, [p.id]: Number(e.target.value) })}
                 className="h-11 w-20 rounded-button bg-background px-3 tabular-nums outline-none ring-1 ring-border focus:ring-2 focus:ring-fox/60"
@@ -560,7 +645,10 @@ function KindFields({
           return (
             <article
               key={p.id}
-              className={cn("rounded-xl p-3 ring-1", isWin ? "bg-fox/10 ring-fox/40" : "bg-background ring-border")}
+              className={cn(
+                "rounded-xl p-3 ring-1",
+                isWin ? "bg-fox/10 ring-fox/40" : "bg-background ring-border",
+              )}
             >
               <div className="flex items-baseline justify-between gap-2">
                 <h3 className="font-display text-lg" style={{ color: p.color }}>
@@ -578,8 +666,11 @@ function KindFields({
                       min={f.min}
                       max={f.max}
                       step={f.step ?? 1}
-                      value={values[p.id]?.[f.id] ?? ""}
-                      onChange={(e) => setField(p.id, f.id, Number(e.target.value))}
+                      value={Number.isFinite(values[p.id]?.[f.id]) ? values[p.id][f.id] : ""}
+                      onChange={(e) =>
+                        setField(p.id, f.id, e.target.value === "" ? NaN : Number(e.target.value))
+                      }
+                      aria-label={p.name + " " + f.label}
                       className="mt-1 h-10 w-full rounded-[10px] bg-card px-2 text-sm tabular-nums outline-none ring-1 ring-border focus:ring-2 focus:ring-fox/60"
                     />
                   </label>
@@ -637,9 +728,17 @@ export function PlayerRoster() {
               </span>
               <span className="flex items-center gap-3 text-muted-foreground">
                 {games} game{games === 1 ? "" : "s"}
-                <button type="button" className="text-berry" onClick={() => removePlayer(p.id)}>
-                  Remove
-                </button>
+                {games ? (
+                  <span className="text-xs">History protected</span>
+                ) : (
+                  <button
+                    type="button"
+                    className="min-h-11 text-berry"
+                    onClick={() => removePlayer(p.id)}
+                  >
+                    Remove
+                  </button>
+                )}
               </span>
             </li>
           );

@@ -208,8 +208,9 @@ export function AccountSync() {
         catalogDirty = local.some((g) => !games.some((c) => c.id === g.id));
         ready = true;
         await flush();
+        const initialColor = useAppStore.getState().pieceColor;
         const profile = await getMyProfile();
-        if (current() && profile.pieceColor)
+        if (current() && profile.pieceColor && useAppStore.getState().pieceColor === initialColor)
           useAppStore.getState().setPieceColor(profile.pieceColor);
       } catch {
         fail();

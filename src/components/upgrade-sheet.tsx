@@ -42,8 +42,8 @@ export function UpgradeSheet() {
             {prompt}
           </Dialog.Description>
           <p className="mt-2 text-sm text-muted-foreground">
-            Unlimited Vault, no ads, exact-score filters, and Scores &amp; Win History. Plans:{" "}
-            {BILLING.monthly.price} or {BILLING.yearly.price}.
+            Unlimited Vault, no ads, exact-score filters, personal ratings, Teach Me, Ask Finn, and
+            Scores &amp; Win History. Plans: {BILLING.monthly.price} or {BILLING.yearly.price}.
           </p>
           <Button
             className="mt-5 w-full"
@@ -53,7 +53,7 @@ export function UpgradeSheet() {
               navigate({ to: "/premium", search: { session_id: "" } });
             }}
           >
-            See the family plan
+            Compare plans
           </Button>
           <Button className="mt-2 w-full" variant="ghost" onClick={() => setUpgradePrompt(null)}>
             Not now

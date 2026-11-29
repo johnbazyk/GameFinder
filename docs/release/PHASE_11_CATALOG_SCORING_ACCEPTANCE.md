@@ -21,3 +21,7 @@ Final TypeScript passed. Final standard suite 475 passed, 0 failed, 11 PostgreSQ
 ## Remaining gates
 
 Integrated GitHub CI, physical owner acceptance, BGG rights and metadata validation, full catalog performance and independent rating review remain open. Personal ratings are local-device chart adjustments, not synchronized or applied to recommendations. No production release, migration, paid subscription, external data transfer or scanner certification authorized. Featured rotation is still a curated provisional pool, not verified popularity. Existing identity collision and alias mapping intentionally unresolved pending verified data. Future Phase 12 UX; Phase 13 monetization/voice; Phase 14 production readiness; BGG integration and scanner reopening dependent on permissions.
+
+## Integrated acceptance — 2026-11-28
+
+Authoritative GitHub commit 12ba644ea429f359c7a74a98e97f4edf504a1166; tree cff005c9f5d31504751e44db1884ddd99aea3172 matches the locally verified candidate. CI run 46210316740 completed successfully, including typecheck, standard suite and disposable PostgreSQL suite. Owner explicitly passed all ten acceptance checks: capitalization, browsing profiles, Premium personal edits, refresh persistence, reset, Free restrictions, hard/exact targets, Discover explanations and limits, unowned Similar Games limits, unified scanner UI. Phase 11 locked within stated scope. Open limitations above remain open; Phase 10 recognition not accepted. Start Phase 12 without changing locked scoring standards.

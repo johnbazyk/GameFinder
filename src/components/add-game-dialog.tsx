@@ -1,5 +1,5 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Search, X } from "lucide-react";
 import { searchGames, standaloneGames } from "@/lib/catalog";
 import { useAppStore } from "@/lib/store";
@@ -20,6 +20,8 @@ export function AddGameDialog({
   onClose: () => void;
   collection?: "owned" | "wish";
 }) {
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const wishlist = useAppStore((s) => s.wishlist);
   const toggleWishlist = useAppStore((s) => s.toggleWishlist);
@@ -43,6 +45,19 @@ export function AddGameDialog({
   const addCustomGame = useAppStore((s) => s.addCustomGame);
   const [customEntryOpen, setCustomEntryOpen] = useState(false);
   const [customTitle, setCustomTitle] = useState("");
+  useEffect(() => {
+    if (!open) {
+      setQ("");
+      setExpanded(null);
+      setCustomEntryOpen(false);
+      setCustomTitle("");
+    }
+  }, [open]);
+  function addAndNotify(id: string) {
+    if (!ready) return;
+    const result = add(id);
+    if (result === "ok") toast(wishMode ? "Added to your Wishlist" : "Added to your Vault");
+  }
   const results = useMemo(
     () =>
       q
@@ -74,7 +89,18 @@ export function AddGameDialog({
         <Dialog.Content
           aria-describedby={undefined}
           onOpenAutoFocus={(event) => {
-            if (window.matchMedia("(pointer: coarse)").matches) event.preventDefault();
+            returnFocus.current =
+              document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            if (window.matchMedia("(pointer: coarse)").matches) {
+              event.preventDefault();
+              closeButton.current?.focus({ preventScroll: true });
+            }
+          }}
+          onCloseAutoFocus={(event) => {
+            if (returnFocus.current?.isConnected) {
+              event.preventDefault();
+              returnFocus.current.focus({ preventScroll: true });
+            }
           }}
           className="app-bottom-sheet mobile-keyboard-sheet fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[88dvh] w-full max-w-lg flex-col rounded-t-2xl bg-background shadow-lift sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 sm:rounded-2xl"
         >
@@ -84,14 +110,15 @@ export function AddGameDialog({
             </Dialog.Title>
             <button
               type="button"
+              ref={closeButton}
               onClick={onClose}
-              className="grid size-10 place-items-center rounded-button hover:bg-muted"
+              className="grid size-11 shrink-0 place-items-center rounded-button hover:bg-muted"
               aria-label="Close"
             >
               <X className="size-5" />
             </button>
           </div>
-          <label className="mx-4 mt-3 flex items-center gap-2 rounded-button bg-card px-3 ring-1 ring-border">
+          <div className="mx-4 mt-3 flex items-center gap-2 rounded-button bg-card px-3 ring-1 ring-border">
             <Search className="size-4 text-muted-foreground" />
             <input
               value={q}
@@ -100,7 +127,25 @@ export function AddGameDialog({
               placeholder="Search the catalog"
               className="h-11 min-w-0 w-full bg-transparent text-base outline-none placeholder:text-muted-foreground"
             />
-          </label>
+            {q && (
+              <button
+                type="button"
+                aria-label="Clear catalog search"
+                className="grid size-11 shrink-0 place-items-center rounded-button"
+                onClick={() => {
+                  setQ("");
+                  setExpanded(null);
+                }}
+              >
+                <X className="size-4" />
+              </button>
+            )}
+          </div>
+          {q.trim() && (
+            <p role="status" className="mx-4 mt-2 text-xs text-muted-foreground">
+              {results.length + customResults.length} matching games
+            </p>
+          )}
           <div className="px-4 pt-3">
             <Button
               variant="outline"
@@ -154,11 +199,18 @@ export function AddGameDialog({
                 </Button>
               </form>
             ) : null}
-            <p className="mt-2 text-xs text-muted-foreground">
-              Custom games are saved with unknown details until you add verified information.
-            </p>
+            {customEntryOpen && (
+              <p className="mt-2 text-xs text-muted-foreground">
+                Custom games are saved with unknown details until you add verified information.
+              </p>
+            )}
           </div>
           <ul className="mt-2 min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-6">
+            {!results.length && !customResults.length && (
+              <li className="p-3 text-sm text-muted-foreground">
+                No matching games. Try another title or add a custom game.
+              </li>
+            )}
             {customResults.map((game) => {
               const onShelf = owned.includes(game.id) || (wishMode && wishlist.includes(game.id));
               return (
@@ -173,7 +225,7 @@ export function AddGameDialog({
                   <Button
                     size="sm"
                     variant={onShelf ? "moss" : "primary"}
-                    onClick={() => add(game.id)}
+                    onClick={() => addAndNotify(game.id)}
                     disabled={!ready || onShelf}
                   >
                     {onShelf
@@ -211,7 +263,7 @@ export function AddGameDialog({
                     <Button
                       size="sm"
                       variant={onShelf ? "moss" : "primary"}
-                      onClick={() => add(g.bggId)}
+                      onClick={() => addAndNotify(g.bggId)}
                       disabled={!ready || onShelf}
                     >
                       {onShelf
@@ -243,10 +295,11 @@ export function AddGameDialog({
                           Search Amazon for this game
                         </a>
                       )}
-                      {!owned.includes(g.bggId) && (
+                      {!wishMode && !owned.includes(g.bggId) && (
                         <Button
                           className="mt-3 w-full"
                           variant="outline"
+                          disabled={!ready}
                           onClick={() => toggleWishlist(g.bggId)}
                         >
                           {wishlist.includes(g.bggId) ? "Remove from Wishlist" : "Add to Wishlist"}

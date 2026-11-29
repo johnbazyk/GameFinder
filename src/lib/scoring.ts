@@ -1,3 +1,4 @@
+import type { TaskProgress } from "./task-progress";
 import {
   RECOMMENDATION_LIMIT,
   recommendationGroup,
@@ -166,7 +167,15 @@ export function featuredGames(ownedIds: readonly string[], now = Date.now()): Ga
   const pool = FEATURED_GAME_IDS.map(getGame).filter(
     (g): g is Game => !!g && isStandaloneGame(g) && !conflicts.has(g.bggId),
   );
-  return featuredRotation(pool, ownedIds, now);
+  const featured = featuredRotation(pool, ownedIds, now);
+  if (featured.length === RECOMMENDATION_LIMIT) return featured;
+  // Keep curated picks first, then fill remaining slots with distinct eligible
+  // unowned standalone games from the wider catalog.
+  const excluded = new Set([...ownedIds, ...featured.map((game) => game.bggId)]);
+  const fallback = uniqueStandaloneCandidates(standaloneGames()).filter(
+    (game) => !excluded.has(game.bggId) && !conflicts.has(game.bggId),
+  );
+  return recommendationGroup([...featured, ...featuredRotation(fallback, [], now)]);
 }
 
 /** Alternatives relax only ordinary Vibe preferences, never hard limits or exact targets. */
@@ -191,17 +200,18 @@ export function discoverAlternatives(
   return recommendationGroup(candidates, limit).map(({ game }) => game);
 }
 
-export function runWizard(
+export function* runWizardSteps(
   ctx: WizardContext,
   user: UserSignals,
   excludeIds: string[] = [],
   catalogAdapter: RecommendationCatalogAdapter = applicationReviewedFactsAdapter,
   games: readonly Game[] = standaloneGames(),
-): WizardResult {
+): Generator<TaskProgress, WizardResult, void> {
   const ownedSet = new Set(user.owned);
   const excluded = new Set(excludeIds);
   const adapted = uniqueStandaloneCandidates(catalogAdapter(games, ctx));
   const hardEligible = adapted.filter((game) => passesHardConstraints(game, ctx));
+  yield { completed: 1, total: 4, detail: "Player, age and time checks complete" };
   const targets = selectedTargets(ctx);
   const advanced = { ...ctx, vibes: [] };
   const distance = new Map<string, number>();
@@ -212,6 +222,7 @@ export function runWizard(
     distance.set(game.bggId, gap);
     return true;
   });
+  yield { completed: 2, total: 4, detail: "Game preferences matched" };
   function compareFindGames(a: ScoredGame, b: ScoredGame) {
     return distance.get(a.bggId)! - distance.get(b.bggId)! || compareRatedGames(a, b, ctx);
   }
@@ -235,6 +246,7 @@ export function runWizard(
     }
   }
 
+  yield { completed: 3, total: 4, detail: "Eligibility checked; ranking recommendations" };
   const ownedEligible = catalog
     .filter((g) => ownedSet.has(g.bggId))
     .map((g) => toScored(g, ctx, true))
@@ -249,6 +261,7 @@ export function runWizard(
     .sort(compareFindGames);
   const unownedTop = recommendationGroup(unownedEligible.filter((g) => !excluded.has(g.bggId)));
 
+  yield { completed: 4, total: 4, detail: "Recommendations ready" };
   return {
     coverage,
     ownedTop,
@@ -260,6 +273,32 @@ export function runWizard(
     unownedCount: unownedEligible.length,
     exhaustedVault: ownedEligible.length > 0 && ownedFresh.length === 0,
   };
+}
+
+export function runWizard(
+  ctx: WizardContext,
+  user: UserSignals,
+  excludeIds: string[] = [],
+  catalogAdapter: RecommendationCatalogAdapter = applicationReviewedFactsAdapter,
+  games: readonly Game[] = standaloneGames(),
+): WizardResult {
+  const steps = runWizardSteps(ctx, user, excludeIds, catalogAdapter, games);
+  let next = steps.next();
+  while (!next.done) next = steps.next();
+  return next.value;
+}
+
+/** Reroll only when at least one eligible game has not yet been shown. */
+export function hasUnseenRecommendations(
+  result: WizardResult,
+  shownIds: readonly string[],
+): boolean {
+  const seen = new Set([
+    ...shownIds,
+    ...result.ownedTop.map((g) => g.bggId),
+    ...result.unownedTop.map((g) => g.bggId),
+  ]);
+  return [...result.ownedList, ...result.unownedList].some((g) => !seen.has(g.bggId));
 }
 
 export function applyFeedbackDelta(weights: VibeWeights, game: Game, delta: number): VibeWeights {
