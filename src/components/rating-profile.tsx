@@ -1,22 +1,25 @@
 import { useId } from "react";
 import { DIMENSIONS, type Game, type WizardContext } from "@/lib/types";
 import { APPLICATION_RATING_MODE } from "@/lib/rating-policy";
+import { cleanPersonalRatings, type PersonalRatings } from "@/lib/personal-ratings";
 import { gameRating, ratingRecord } from "@/lib/application-ratings";
 const labels: Record<string, string> = {
   luck: "Luck",
   strategy: "Strategy",
   skill: "Skill",
-  social: "Social interaction",
+  social: "Social Interaction",
   complexity: "Complexity",
   replayability: "Replayability",
-  resourceMgmt: "Resource management",
+  resourceMgmt: "Resource Management",
 };
 export function RatingProfile({
   game,
   initialContext,
+  personal,
 }: {
   game: Game;
   initialContext: WizardContext;
+  personal?: PersonalRatings;
 }) {
   // Display one canonical profile even when an older search context is restored.
   const ctx: WizardContext = {
@@ -28,7 +31,14 @@ export function RatingProfile({
   };
   const chartId = useId();
   const record = ratingRecord(game);
-  const values = DIMENSIONS.map((k) => gameRating(game, k, ctx));
+  const edits = cleanPersonalRatings(personal);
+  const isPersonal = Object.keys(edits).length > 0;
+  const values = DIMENSIONS.map((k) => {
+    const canonical = gameRating(game, k, ctx);
+    return canonical.value !== null && edits[k] !== undefined
+      ? { ...canonical, value: edits[k] }
+      : canonical;
+  });
   const complete = values.every((r) => r.value !== null);
   const point = (i: number, v: number) => {
     const a = -Math.PI / 2 + (i * 2 * Math.PI) / 7;
@@ -37,9 +47,10 @@ export function RatingProfile({
   return (
     <section className="mt-8 space-y-4 rounded-card bg-card p-4 shadow-card">
       <h2 className="font-display text-xl">How it plays</h2>
+      {isPersonal && <p className="text-sm font-semibold">My profile · personal adjustments</p>}
       {values.some((r) => r.label === "Provisional") && (
         <span className="inline-block rounded-full bg-muted px-3 py-1 text-xs font-semibold">
-          Provisional profile
+          {isPersonal ? "GameFinder baseline is provisional" : "Provisional profile"}
         </span>
       )}
       {complete ? (
@@ -49,7 +60,9 @@ export function RatingProfile({
           viewBox="0 0 400 320"
           className="mx-auto w-full max-w-md"
         >
-          <title id={`${chartId}-title`}>Game character · scale 1 to 5</title>
+          <title
+            id={`${chartId}-title`}
+          >{`${isPersonal ? "My game profile" : "Game character"} · scale 1 to 5`}</title>
           <desc id={`${chartId}-description`}>
             {DIMENSIONS.map((k, i) => `${labels[k]}: ${values[i].value} out of 5`).join("; ")}.
             Higher means more of a characteristic, not a better game.
@@ -135,9 +148,9 @@ export function RatingProfile({
             const [x, y, anchor] = positions[i];
             const words =
               k === "resourceMgmt"
-                ? ["Resource", "management"]
+                ? ["Resource", "Management"]
                 : k === "social"
-                  ? ["Social", "interaction"]
+                  ? ["Social", "Interaction"]
                   : [labels[k]];
             return (
               <text

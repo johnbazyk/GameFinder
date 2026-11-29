@@ -7,11 +7,12 @@ import { GameCover } from "@/components/game-cover";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/empty-state";
 import { GameRow } from "@/components/match-card";
-import { displayedMatchReason } from "@/lib/application-ratings";
+import { displayedMatchReason, ratingExplanation } from "@/lib/application-ratings";
 import { getGame, similarGames, formatPlaytime, formatPlayers, formatAge } from "@/lib/scoring";
-import { useAppStore } from "@/lib/store";
+import { useAppStore, savedGameMatch } from "@/lib/store";
 import { amazonSearchUrl } from "@/lib/affiliate";
 import { useFlag } from "@/lib/flags";
+import { SIMILARITY_CONTEXT } from "@/lib/game-similarity";
 import { FinnCoach } from "@/components/finn-coach";
 
 export const Route = createFileRoute("/game/$id/")({ component: GamePage });
@@ -19,7 +20,6 @@ export const Route = createFileRoute("/game/$id/")({ component: GamePage });
 function GamePage() {
   const { id } = Route.useParams();
   const game = getGame(id);
-  const wizardContext = useAppStore((s) => s.wizard);
   const customGame = useAppStore((s) => s.customGames.find((entry) => entry.id === id));
   const entitlementReady = useAppStore((s) => s.entitlementReady);
   const ownedIds = useAppStore((s) => s.owned);
@@ -30,11 +30,23 @@ function GamePage() {
   const toggleWishlist = useAppStore((s) => s.toggleWishlist);
   const logPlay = useAppStore((s) => s.logPlay);
   const match = useAppStore((s) =>
-    s.lastResults
-      ? [...s.lastResults.ownedTop, ...s.lastResults.unownedTop].find((g) => g.bggId === id)
-      : undefined,
+    savedGameMatch(s.lastResults, id, s.entitlementReady, s.isPremium),
   );
-  const reason = match ? displayedMatchReason(match) : "";
+  const context = match?.ratingContext ?? SIMILARITY_CONTEXT;
+  const reason = match
+    ? displayedMatchReason(match)
+    : game
+      ? ratingExplanation(game, {
+          ...context,
+          players: null,
+          ageBand: null,
+          vibes: [],
+          exactTraits: null,
+          ratingTargets: {},
+          ratingEdition: undefined,
+          ratingPlayMode: undefined,
+        })
+      : "";
   const [logging, setLogging] = useState(false);
   const [enjoyed, setEnjoyed] = useState(true);
   const amazonOn = useFlag("amazon_cta");
@@ -95,13 +107,7 @@ function GamePage() {
     );
   }
 
-  const related = similarGames(
-    game,
-    undefined,
-    match?.ratingContext ?? wizardContext,
-    undefined,
-    ownedIds,
-  );
+  const related = similarGames(game, undefined, context, undefined, ownedIds);
   const amazon = amazonSearchUrl(game.name);
   const bgg = /^\d+$/.test(game.bggId)
     ? `https://boardgamegeek.com/boardgame/${game.bggId}`
@@ -169,11 +175,7 @@ function GamePage() {
       </Button>
       <FinnCoach game={game} />
 
-      <GameCharacterDetails
-        key={game.bggId}
-        game={game}
-        context={match?.ratingContext ?? wizardContext}
-      />
+      <GameCharacterDetails key={game.bggId} game={game} context={context} />
 
       <section className="mt-6 rounded-card bg-card p-4 shadow-card">
         <h2 className="font-display text-xl">Scorecard</h2>

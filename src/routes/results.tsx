@@ -1,12 +1,12 @@
 import { RECOMMENDATION_LIMIT } from "@/lib/recommendation-limits";
-import { APPLICATION_RATING_MODE } from "@/lib/rating-policy";
+import { APPLICATION_RATING_MODE, selectedTargets } from "@/lib/rating-policy";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { FoxAvatar } from "@/components/fox-avatar";
 import { MatchCard } from "@/components/match-card";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
 import { MAX_PLAYER_COUNT, type MatchCoverage } from "@/lib/types";
-import { useAppStore } from "@/lib/store";
+import { useAppStore, canViewSavedResult } from "@/lib/store";
 import { VIBE_META, AGE_BANDS } from "@/lib/vibes";
 
 import { cn } from "@/lib/utils";
@@ -20,6 +20,8 @@ function ResultsPage() {
   const startOver = useAppStore((s) => s.startOver);
   const ownedCount = useAppStore((s) => s.owned.length);
   const recPool = useAppStore((s) => s.recPool);
+  const ready = useAppStore((s) => s.entitlementReady);
+  const premium = useAppStore((s) => s.isPremium);
 
   const staleRatings =
     result &&
@@ -27,12 +29,20 @@ function ResultsPage() {
     [...result.ownedTop, ...result.unownedTop].some(
       (g) => g.ratingContext?.ratingMode !== APPLICATION_RATING_MODE,
     );
-  if (!result || staleRatings) {
+  if (!result || staleRatings || !canViewSavedResult(result, ready, premium)) {
     return (
       <EmptyState
         mood="sniffing"
-        title="No sniff yet"
-        body={`Run Find a Game and Finn will bring back up to ${RECOMMENDATION_LIMIT} games from your vault.`}
+        title={
+          result && !canViewSavedResult(result, ready, premium)
+            ? "Run a new search"
+            : "No sniff yet"
+        }
+        body={
+          result && !canViewSavedResult(result, ready, premium)
+            ? "Advanced filters require an active Premium plan. Run Find a Game with your current plan."
+            : `Run Find a Game and Finn will bring back up to ${RECOMMENDATION_LIMIT} games from your vault.`
+        }
         cta="Find tonight's game"
         onCta={() => navigate({ to: "/wizard" })}
       />
@@ -72,9 +82,27 @@ function ResultsPage() {
           <Chip>Any time</Chip>
         )}
         {f.ageBand ? <Chip>{AGE_BANDS.find((b) => b.id === f.ageBand)?.label}</Chip> : null}
-        {f.vibes.map((v) => (
-          <Chip key={v}>{VIBE_META[v].label}</Chip>
-        ))}
+        {[...new Set(f.vibes)]
+          .filter((v) => f.exactTraits?.[v] === undefined && f.ratingTargets?.[v] === undefined)
+          .map((v) => (
+            <Chip key={v}>{VIBE_META[v].label}</Chip>
+          ))}
+        {Object.entries(selectedTargets(f) ?? {})
+          .filter(
+            ([v]) =>
+              f.exactTraits?.[v as keyof typeof VIBE_META] !== undefined ||
+              f.ratingTargets?.[v as keyof typeof VIBE_META] !== undefined,
+          )
+          .map(([v, t]) => (
+            <Chip key={v}>
+              {VIBE_META[v as keyof typeof VIBE_META].label}:{" "}
+              {t.kind === "range"
+                ? `${t.min}–${t.max}`
+                : t.kind === "exact"
+                  ? `exactly ${t.value}`
+                  : `at least ${t.value}`}
+            </Chip>
+          ))}
       </div>
 
       <section className="mt-6">

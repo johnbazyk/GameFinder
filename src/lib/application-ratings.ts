@@ -1,5 +1,7 @@
 import type { Game, ScoredGame, VibeId, WizardContext } from "./types";
 import { DESIGN_CATALOG } from "./ratings/design-catalog";
+import { buildRatingIdentityIndex } from "./rating-identity-index";
+
 import {
   APPLICATION_RATING_MODE,
   matchesRatings,
@@ -11,12 +13,14 @@ import {
   type RatingMode,
   type RatingContext,
 } from "./rating-policy";
+
+const ratingIndex = buildRatingIdentityIndex(DESIGN_CATALOG);
 export function ratingMode(ctx?: WizardContext): RatingMode {
   // Old saved searches must not silently restore legacy formula ratings.
   return ctx?.ratingMode === "reviewed" ? "reviewed" : APPLICATION_RATING_MODE;
 }
 export function ratingRecord(game: Game) {
-  return DESIGN_CATALOG.find((r) => r.legacyId === game.bggId && r.expectedTitle === game.name);
+  return ratingIndex.get(game.bggId, game.name);
 }
 export function ratingScope(game: Game, ctx: WizardContext): RatingContext {
   const record = ratingRecord(game);
@@ -65,7 +69,18 @@ export function ratingExplanation(game: Game, ctx: WizardContext): string {
 
 // Saved Find results can contain older copy. Resolve it from the original search on display.
 export function displayedMatchReason(game: ScoredGame): string {
-  return game.ratingContext ? ratingExplanation(game, game.ratingContext) : game.why;
+  // Never reuse obsolete legacy copy as if it were current evidence.
+  return ratingExplanation(
+    game,
+    game.ratingContext ?? {
+      players: null,
+      ageBand: null,
+      maxTimeMin: null,
+      timeOver60: false,
+      vibes: [],
+      exactTraits: null,
+    },
+  );
 }
 
 /** Describe the soft preferences that did not qualify, separately from the mechanic explanation. */
@@ -75,11 +90,26 @@ export function unmetVibeLabels(
 ): { below: VibeId[]; unknown: VibeId[] } {
   const below: VibeId[] = [],
     unknown: VibeId[] = [];
-  for (const vibe of new Set(ctx.vibes)) {
+  for (const vibe of new Set(selectedTargets(ctx) ? ctx.vibes : [])) {
     if (ctx.exactTraits?.[vibe] !== undefined || ctx.ratingTargets?.[vibe] !== undefined) continue;
     const value = gameRating(game, vibe, ctx).value;
     if (value === null) unknown.push(vibe);
     else if (value < 3) below.push(vibe);
   }
   return { below, unknown };
+}
+
+/** Ordinary preferences only. Advanced targets are checked separately and never relaxed. */
+export function softPreferenceGap(game: Game, ctx: WizardContext): number | null {
+  if (!selectedTargets(ctx)) return null;
+  const ordinary = [...new Set(ctx.vibes)].filter(
+    (v) => ctx.ratingTargets?.[v] === undefined && ctx.exactTraits?.[v] === undefined,
+  );
+  let gap = 0;
+  for (const vibe of ordinary) {
+    const value = gameRating(game, vibe, ctx).value;
+    if (value === null && ratingMode(ctx) === "reviewed") return null;
+    gap += value === null ? 1 + 2 * ordinary.length : Math.max(0, 3 - value);
+  }
+  return gap;
 }

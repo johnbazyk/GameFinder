@@ -15,6 +15,7 @@ import {
   gameMatchesRatings,
   compareRatedGames,
   ratingExplanation,
+  softPreferenceGap,
 } from "./application-ratings";
 import { selectedTargets, type RatingKey } from "./rating-policy";
 import type {
@@ -175,11 +176,19 @@ export function discoverAlternatives(
   limit = RECOMMENDATION_LIMIT,
   ownedIds: readonly string[] = [],
 ): Game[] {
-  if (!ctx.vibes.length || discoverRecommendations(ctx, ownedIds, query).length) return [];
-  return recommendationGroup(
-    discoverRecommendations({ ...ctx, vibes: [] }, ownedIds, query),
-    limit,
-  );
+  if (
+    !selectedTargets(ctx) ||
+    !ctx.vibes.length ||
+    discoverRecommendations(ctx, ownedIds, query).length
+  )
+    return [];
+  const candidates = discoverRecommendations({ ...ctx, vibes: [] }, ownedIds, query)
+    .flatMap((game) => {
+      const gap = softPreferenceGap(game, ctx);
+      return gap === null ? [] : [{ game, gap }];
+    })
+    .sort((a, b) => a.gap - b.gap || compareRatedGames(a.game, b.game, ctx));
+  return recommendationGroup(candidates, limit).map(({ game }) => game);
 }
 
 export function runWizard(
@@ -195,19 +204,11 @@ export function runWizard(
   const hardEligible = adapted.filter((game) => passesHardConstraints(game, ctx));
   const targets = selectedTargets(ctx);
   const advanced = { ...ctx, vibes: [] };
-  const softVibes = [...new Set(ctx.vibes)].filter(
-    (vibe) => ctx.ratingTargets?.[vibe] === undefined && ctx.exactTraits?.[vibe] === undefined,
-  );
   const distance = new Map<string, number>();
   const catalog = hardEligible.filter((game) => {
     if (!targets || !gameMatchesRatings(game, advanced)) return false;
-    let gap = 0;
-    for (const vibe of softVibes) {
-      const value = gameRating(game, vibe, ctx).value;
-      if (value === null && ratingMode(ctx) === "reviewed") return false;
-      // Unknown preferences sort after any fully assessed alternative.
-      gap += value === null ? 1 + 2 * softVibes.length : Math.max(0, 3 - value);
-    }
+    const gap = softPreferenceGap(game, ctx);
+    if (gap === null) return false;
     distance.set(game.bggId, gap);
     return true;
   });

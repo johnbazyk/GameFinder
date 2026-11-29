@@ -105,7 +105,7 @@ export function autoVibeTags(game: Game): VibeId[] {
 }
 
 export function listedPlaytime(game: Game): number {
-  return game.playtime.max;
+  return game.playtime?.max ?? NaN;
 }
 
 export function passesHardConstraints(game: Game, ctx: WizardContext): boolean {
@@ -114,6 +114,7 @@ export function passesHardConstraints(game: Game, ctx: WizardContext): boolean {
       !Number.isInteger(ctx.players) ||
       ctx.players < 1 ||
       ctx.players > MAX_PLAYER_COUNT ||
+      !game.players ||
       !Number.isInteger(game.players.min) ||
       !Number.isInteger(game.players.max) ||
       game.players.min < 1 ||
@@ -126,10 +127,10 @@ export function passesHardConstraints(game: Game, ctx: WizardContext): boolean {
       return false;
     }
   }
-  if (ctx.ageBand) {
+  if (ctx.ageBand != null) {
     const band = AGE_BANDS.find((b) => b.id === ctx.ageBand);
     if (!band) return false;
-    const listedAge = game.age.publisher;
+    const listedAge = game.age?.publisher;
     if (band.youngestAge != null && (!Number.isInteger(listedAge) || listedAge < 0)) return false;
     if (band?.youngestAge != null && listedAge > band.youngestAge) return false;
     if (ctx.ageBand !== "adults" && hasAdultContent(game)) return false;

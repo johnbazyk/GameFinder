@@ -14,7 +14,7 @@ import { boxTitleKey, conflictingBaseTitles, findBoxTitles } from "./box-titles"
 import type { ScanHit } from "./scan";
 import { abortableRecognition } from "./scan-lifecycle";
 
-export type ScanDepth = "standard" | "single" | "deep";
+export type ScanDepth = "auto" | "standard" | "single" | "deep";
 export async function createBoxReader(signal: AbortSignal) {
   const base = new URL(import.meta.env.BASE_URL + "scan-ocr/", location.origin);
   const worker = await createWorker("eng", OEM.LSTM_ONLY, {
@@ -51,7 +51,7 @@ export async function createBoxReader(signal: AbortSignal) {
       onHit?: (hit: ScanHit) => void,
       onPass?: (stage: string, text: string, titles: string[]) => void,
       onConflict?: (id: string) => void,
-      depth: ScanDepth = "deep",
+      depth: ScanDepth = "auto",
     ): Promise<ScanHit[]> {
       const hits = new Map<string, ScanHit>();
       const blocked = new Set<string>();
@@ -184,7 +184,7 @@ export async function createBoxReader(signal: AbortSignal) {
             (exactViews.get(id)?.size ?? 0) >= 2
           );
         });
-      if (depth === "single") {
+      if (depth === "single" || (depth === "auto" && hits.size <= 1)) {
         stage = "Focused title";
         for (const turn of turns()) {
           readingTurn = turn;
@@ -195,7 +195,7 @@ export async function createBoxReader(signal: AbortSignal) {
           } finally {
             if (upright !== photo) upright.width = upright.height = 0;
           }
-          if (verifiedSingle()) {
+          if (depth === "single" && verifiedSingle()) {
             // Check full image again as a coherent text block before shortening the scan.
             stage = "Edition context";
             const upright = turn === 0 ? photo : rotateScanPhoto(photo, turn);
@@ -214,7 +214,7 @@ export async function createBoxReader(signal: AbortSignal) {
           }
         }
       }
-      if (depth === "deep") {
+      if (depth === "deep" || (depth === "auto" && hits.size === 0)) {
         for (const view of contrastViews(["compactRed"])) await recognize(view);
         for (const view of titleViews()) await recognize(view);
       }
@@ -261,7 +261,7 @@ export async function createBoxReader(signal: AbortSignal) {
         }
       }
       const modes =
-        depth === "deep" || depth === "single" || hits.size === 0
+        depth === "deep" || depth === "single" || depth === "auto" || hits.size === 0
           ? (["redInk", "red", "detail", "warm", "green"] as const)
           : (["detail", "redInk"] as const);
       for (const view of contrastViews(modes)) await recognize(view);

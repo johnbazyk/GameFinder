@@ -1,5 +1,7 @@
 import { discoverDisplay } from "@/lib/recommendation-limits";
 import { RatingNotice } from "@/components/rating-controls";
+import { ratingExplanation, unmetVibeLabels } from "@/lib/application-ratings";
+import { VIBE_META } from "@/lib/vibes";
 import { APPLICATION_RATING_MODE } from "@/lib/rating-policy";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo } from "react";
@@ -20,7 +22,7 @@ import {
   formatPlaytime,
   formatPlayers,
 } from "@/lib/scoring";
-import { useAppStore, DEFAULT_DISCOVER } from "@/lib/store";
+import { useAppStore, DEFAULT_DISCOVER, entitledWizard, hasAdvancedTargets } from "@/lib/store";
 import type { VibeId, WizardContext } from "@/lib/types";
 
 export const Route = createFileRoute("/discover")({ component: DiscoverPage });
@@ -29,7 +31,13 @@ function DiscoverPage() {
   const owned = useAppStore((s) => s.owned);
   const wishlist = useAppStore((s) => s.wishlist);
   const q = useAppStore((s) => s.discoverQuery);
-  const filters = useAppStore((s) => s.discoverFilters);
+  const savedFilters = useAppStore((s) => s.discoverFilters);
+  const ready = useAppStore((s) => s.entitlementReady);
+  const premium = useAppStore((s) => s.isPremium);
+  const filters = useMemo(
+    () => entitledWizard(savedFilters, ready && premium),
+    [savedFilters, ready, premium],
+  );
   const browseAll = useAppStore((s) => s.discoverAll);
   const setQ = (q: string) => useAppStore.setState({ discoverQuery: q });
   const setFilters = (update: WizardContext | ((prev: WizardContext) => WizardContext)) =>
@@ -48,7 +56,8 @@ function DiscoverPage() {
     filters.ageBand != null ||
     filters.maxTimeMin != null ||
     filters.timeOver60 ||
-    filters.vibes.length > 0;
+    filters.vibes.length > 0 ||
+    hasAdvancedTargets(filters);
 
   const results = useMemo(
     () =>
@@ -244,6 +253,9 @@ function DiscoverPage() {
                         : "Reviewed filter match"}
                     </p>
                   ) : null}
+                  {!searching && !browseAll && ratingExplanation(g, filters) && (
+                    <p className="mt-1 text-sm">{ratingExplanation(g, filters)}</p>
+                  )}
                   <p className="mt-0.5 text-sm text-muted-foreground">
                     {formatPlayers(g)} players · {formatPlaytime(g)}
                     {owned.includes(g.bggId)
@@ -262,7 +274,7 @@ function DiscoverPage() {
           <p className="font-display text-xl">Finn couldn’t find an exact match</p>
           <p className="mt-1 text-sm text-muted-foreground">
             No eligible games match all selected filters. Recommendations exclude games already in
-            your Vault. Family needs an assessed age context. Adjust filters or search by title.
+            your Vault. Adjust filters or search by title.
           </p>
           <button type="button" className="mt-3 min-h-11 font-semibold text-fox" onClick={clear}>
             Start over
@@ -287,6 +299,24 @@ function DiscoverPage() {
               <GameCover game={g} className="h-16 w-12" />
               <span>
                 {g.name}
+                {ratingExplanation(g, filters) && (
+                  <span className="block text-sm">{ratingExplanation(g, filters)}</span>
+                )}
+                {(() => {
+                  const gaps = unmetVibeLabels(g, filters);
+                  return gaps.below.length || gaps.unknown.length ? (
+                    <span className="block text-xs text-muted-foreground">
+                      {gaps.below.length > 0 &&
+                        "Below selected Vibe threshold: " +
+                          gaps.below.map((v) => VIBE_META[v].label).join(", ") +
+                          ". "}
+                      {gaps.unknown.length > 0 &&
+                        "Not assessed: " +
+                          gaps.unknown.map((v) => VIBE_META[v].label).join(", ") +
+                          "."}
+                    </span>
+                  ) : null;
+                })()}
                 <span className="block text-sm text-muted-foreground">
                   {formatPlayers(g)} players · {formatPlaytime(g)}
                 </span>

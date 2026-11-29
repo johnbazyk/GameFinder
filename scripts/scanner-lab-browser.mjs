@@ -64,6 +64,8 @@ try {
           photo,
           (hit) => hits.add(hit.name),
           (stage) => stages.add(stage),
+          undefined,
+          "deep",
         );
         outcomes.push({
           turn,
@@ -131,7 +133,7 @@ try {
           ctx.fillText("CATAN 5-6 PLAYER EXTENSION", 20, 150);
         }
         const start = performance.now();
-        const found = await reader.read(photo);
+        const found = await reader.read(photo, undefined, undefined, undefined, "deep");
         outcomes.push({
           kind,
           names: found.map((h) => h.name).sort(),
@@ -178,7 +180,9 @@ try {
           ctx.fillText("WINGSPAN", 0, 0);
         }
         const photo = kind === "single-rotated" ? rotateScanPhoto(original, 1) : original;
-        const modes = kind.startsWith("single") ? ["single", "deep"] : ["standard", "deep"];
+        const modes = kind.startsWith("single")
+          ? ["single", "deep", "auto"]
+          : ["standard", "deep", "auto"];
         for (const depth of modes) {
           let passes = 0;
           const stages = [];

@@ -73,6 +73,15 @@ const text = (v: unknown): v is string => typeof v === "string" && v.trim().leng
 const date = (v: unknown) => text(v) && Number.isFinite(Date.parse(v));
 const obj = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
+function validSourceUrl(value: unknown): boolean {
+  if (!text(value)) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !!url.hostname && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
 export function assessmentBlockers(
   a: unknown,
   mode: RatingMode,
@@ -84,9 +93,7 @@ export function assessmentBlockers(
   if (
     !Array.isArray(a.sources) ||
     !a.sources.length ||
-    a.sources.some(
-      (s: unknown) => !obj(s) || !text(s.observation) || !text(s.url) || !/^https:\/\//.test(s.url),
-    )
+    a.sources.some((s: unknown) => !obj(s) || !text(s.observation) || !validSourceUrl(s.url))
   )
     b.push("Missing source evidence");
   if (!text(a.rationale) || !text(a.neighboringAnchor) || !text(a.assessor) || !date(a.assessedAt))
@@ -134,9 +141,13 @@ export function resolveRating(
   )
     return missing(["Missing or stale assessment package"]);
   if (
+    !text(record.edition) ||
+    !text(record.mode) ||
     record.edition !== context.edition ||
     record.mode !== context.mode ||
     !Array.isArray(record.playerCounts) ||
+    !record.playerCounts.length ||
+    record.playerCounts.some((n) => !Number.isInteger(n) || n < 1) ||
     (context.players === null
       ? record.scope !== "design-baseline"
       : !record.playerCounts.includes(context.players))
@@ -186,6 +197,12 @@ export function matchesTarget(value: number, t: RatingTarget): boolean {
       : value >= t.value;
 }
 export function selectedTargets(ctx: WizardContext): Partial<Record<VibeId, RatingTarget>> | null {
+  if (
+    !Array.isArray(ctx.vibes) ||
+    (ctx.exactTraits != null && !obj(ctx.exactTraits)) ||
+    (ctx.ratingTargets != null && !obj(ctx.ratingTargets))
+  )
+    return null;
   const targets: Partial<Record<VibeId, RatingTarget>> = {};
   for (const v of ctx.vibes) {
     if (!VIBE_IDS.includes(v)) return null;

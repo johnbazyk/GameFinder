@@ -29,6 +29,9 @@ test("profile renders canonical values and scope evidence without a fabricated i
       React.createElement(RatingProfile, { game, initialContext: ctx }),
     );
     assert.match(html, /Strategy: 4 out of 5/);
+    assert.match(html, /Social Interaction:/);
+    assert.match(html, /Resource Management:/);
+    assert.doesNotMatch(html, /Social interaction:|Resource management:/);
     assert.doesNotMatch(html, /Seven dimensions|Six vibes|Family: 3.5 \/ 5/);
     assert.match(html, /Provisional profile/);
     assert.match(html, /scale 1 to 5/);

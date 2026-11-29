@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import type {
   FeedbackType,
+  Game,
   PlayLog,
   ScoreSession,
   TablePlayer,
@@ -15,6 +16,11 @@ import { DEFAULT_USER_WEIGHTS } from "./vibes";
 import { applyFeedbackDelta, getGame, runWizard } from "./scoring";
 import { normalizeVault, toggleUnownedWishlist } from "./vault-policy";
 import { createCustomCatalogGame, type CatalogGameRecord } from "./catalog-foundation";
+import {
+  updatePersonalRatings,
+  type PersonalRatingArchive,
+  type PersonalRatings,
+} from "./personal-ratings";
 import { DEFAULT_PIECE_COLOR, normalizePieceColor } from "./piece-color";
 
 /** Advanced targets are effective only while the current plan permits them. */
@@ -22,6 +28,31 @@ export function entitledWizard(context: WizardContext, premium: boolean): Wizard
   if (premium) return context;
   const { ratingTargets: _ratingTargets, ...standard } = context;
   return { ...standard, exactTraits: null };
+}
+
+/** Cached premium results are unavailable until current entitlement is known and permits them. */
+export function hasAdvancedTargets(ctx: WizardContext): boolean {
+  return (
+    Object.keys(ctx.exactTraits ?? {}).length > 0 || Object.keys(ctx.ratingTargets ?? {}).length > 0
+  );
+}
+export function canViewSavedResult(
+  result: WizardResult | null,
+  ready: boolean,
+  premium: boolean,
+): boolean {
+  return !!result && (!hasAdvancedTargets(result.appliedFilters) || (ready && premium));
+}
+
+/** Same entitlement boundary for results and contextual detail cards. */
+export function savedGameMatch(
+  result: WizardResult | null,
+  id: string,
+  ready: boolean,
+  premium: boolean,
+) {
+  if (!result || !canViewSavedResult(result, ready, premium)) return undefined;
+  return [...result.ownedTop, ...result.unownedTop].find((game) => game.bggId === id);
 }
 
 export const DEFAULT_WIZARD: WizardContext = {
@@ -99,6 +130,8 @@ type AppState = BrowseState & {
   lastPlayerIds: string[];
   setLastPlayerIds: (ids: string[]) => void;
 
+  personalRatings: PersonalRatingArchive;
+  savePersonalRatings: (game: Game, values: PersonalRatings) => boolean;
   vibeWeights: VibeWeights;
   giveFeedback: (bggId: string, type: FeedbackType) => void;
 
@@ -199,6 +232,20 @@ export const useAppStore = create<AppState>()(
       vaultArchives: {},
       vaultBaselines: {},
       accountHistory: {},
+      personalRatings: {},
+      savePersonalRatings: (game, values) => {
+        const state = get();
+        const next = updatePersonalRatings(
+          state.personalRatings,
+          state.vaultOwnerId,
+          game,
+          values,
+          state.entitlementReady && state.isPremium,
+        );
+        if (next === state.personalRatings) return false;
+        set({ personalRatings: next });
+        return true;
+      },
       customGames: [],
       customGamesOwnerId: null,
       unattributedCustomGames: [],
@@ -387,6 +434,7 @@ export const useAppStore = create<AppState>()(
         vaultArchives: s.vaultArchives,
         vaultBaselines: s.vaultBaselines,
         accountHistory: s.accountHistory,
+        personalRatings: s.personalRatings,
         customGames: s.customGames,
         customGamesOwnerId: s.customGamesOwnerId,
         unattributedCustomGames: s.unattributedCustomGames,
@@ -413,6 +461,7 @@ export const useAppStore = create<AppState>()(
             (persistedState as Partial<AppState> | undefined)?.wishlist ?? currentState.wishlist,
         }),
         ...EMPTY_BROWSE,
+        personalRatings: (persistedState as Partial<AppState> | undefined)?.personalRatings ?? {},
         isPremium: false,
         entitlementReady: false,
         adEntitlement: "unknown",
